@@ -1,0 +1,200 @@
+#!/usr/bin/env bash
+# vtb — drive tui-builder, wrangl and example-launcher the way a user does,
+# inside a private tmux server, and keep the screens as evidence.
+#
+# Everything a run creates lives under $VTB_HOME/$VTB_RUN:
+#   bin/       binaries built from this checkout (never ./bin — the user's)
+#   xdg/       an empty XDG_CONFIG_HOME, so the user's tuilib config
+#              (theme, surface, glyph prefs) can't change what we see
+#   sessions/  launcher scripts, one per tmux session
+#   scratch/   throwaway configs and fixtures a drive writes (vtb dir scratch)
+#   evidence/  screen captures and command transcripts — survives cleanup
+#
+# The tmux server is private (-L vtb-$VTB_RUN), so two runs with different
+# VTB_RUN values never see each other's sessions, and cleanup only ever
+# kills the server this run started.
+set -euo pipefail
+
+VTB_HOME=${VTB_HOME:-/tmp/verify-tui-builder}
+VTB_RUN=${VTB_RUN:-default}
+RUN_DIR="$VTB_HOME/$VTB_RUN"
+BIN="$RUN_DIR/bin"
+EVID="$RUN_DIR/evidence"
+SOCK="vtb-$VTB_RUN"
+REPO=$(cd "$(dirname "$0")/.." && pwd)
+# -u: treat the client as UTF-8 regardless of locale. CI runners often have
+# LANG unset, and tmux then draws ▲ › │ as underscores, so every wait on
+# them times out.
+T=(tmux -u -L "$SOCK" -f /dev/null)
+
+die() { echo "vtb: $*" >&2; exit 1; }
+need_session() { "${T[@]}" has-session -t "$1" 2>/dev/null || die "no session '$1' on socket $SOCK (vtb ls)"; }
+# A counter file, not a file count: `run` writes three files per step.
+next_seq() {
+  mkdir -p "$EVID"; local n=$(( $(cat "$EVID/.seq" 2>/dev/null || echo 0) + 1 ))
+  echo "$n" > "$EVID/.seq"; printf '%03d' "$n"
+}
+# VTB_ANSI=1 keeps colour escapes in captures — the only way to see which
+# confirm button is focused, or whether a color_rule fired.
+CAP=(capture-pane -p); [[ ${VTB_ANSI:-0} == 1 ]] && CAP+=(-e)
+
+usage() {
+  cat <<EOF
+usage: VTB_RUN=<id> verify/vtb <command> ...
+  build                          build tui-builder, wrangl, example-launcher into \$RUN/bin
+  doctor                         read-only: tools present, binaries built and fresh, sessions alive
+  start <name> [WxH] -- <cmd..>  run <cmd..> in a new tmux session (cwd = repo root)
+                                 e.g. vtb start t1 -- tui-builder examples/file_fixture.yaml
+  keys <name> <key>...           tmux send-keys, named keys (Enter, Escape, Down, C-c, '/')
+  type <name> <text>             send literal text (no key-name parsing)
+  wait <name> <regex> [secs]     poll the screen until grep -E matches (default 10s)
+  gone <name> <regex> [secs]     poll until the regex no longer matches
+  screen <name>                  print the current screen
+  snap <name> <label>            save the screen to evidence/ and print it
+  exit <name> [secs]             wait for the program to exit; print its exit code
+  run <label> -- <cmd..>         run a non-interactive command (wrangl, init, ...);
+                                 save stdout/stderr/exit code to evidence/
+  dir [bin|evidence|scratch]     print this run's directory (or a subdir, created)
+  keep <file>                    copy a file (e.g. a scratch config) into evidence/
+  ls                             list this run's sessions
+  stop <name>                    kill one session
+  cleanup                        kill this run's tmux server, delete bin/ xdg/ sessions/ scratch/;
+                                 evidence/ is kept
+env: VTB_HOME (default /tmp/verify-tui-builder), VTB_RUN (default "default"),
+     VTB_ANSI=1 keeps colour escapes in screen/snap
+EOF
+}
+
+cmd=${1:-}; shift || true
+case "$cmd" in
+build)
+  mkdir -p "$BIN" "$RUN_DIR/xdg"
+  sha=$(git -C "$REPO" rev-parse --short HEAD)
+  dirty=$(git -C "$REPO" status --porcelain -- '*.go' go.mod go.sum | grep -q . && echo -dirty || true)
+  stamp="vtb-$sha$dirty-$(date +%Y%m%dT%H%M%S)"
+  (cd "$REPO" && go build -ldflags "-X github.com/jsdrews/tui-builder/internal/version.Version=$stamp" \
+      -o "$BIN/" ./cmd/tui-builder ./cmd/wrangl ./cmd/example-launcher)
+  echo "$stamp" > "$BIN/STAMP"
+  echo "built $stamp -> $BIN"
+  ;;
+
+doctor)
+  ok=1
+  for tool in tmux go git; do command -v "$tool" >/dev/null || { echo "FAIL $tool not on PATH"; ok=0; }; done
+  if [[ -f "$BIN/STAMP" ]]; then
+    stamp=$(cat "$BIN/STAMP")
+    for b in tui-builder wrangl; do
+      got=$("$BIN/$b" version 2>/dev/null | awk '{print $NF}' || true)
+      [[ "$b" == wrangl ]] && got=$("$BIN/$b" --version 2>/dev/null | awk '{print $NF}' || true)
+      [[ "$got" == "$stamp" ]] && echo "ok   $b is build $stamp" || { echo "FAIL $b reports '$got', expected $stamp"; ok=0; }
+    done
+    newer=$(cd "$REPO" && find cmd internal go.mod go.sum -newer "$BIN/STAMP" \( -name '*.go' -o -name 'go.*' \) | head -3)
+    [[ -z "$newer" ]] && echo "ok   no source newer than the build" \
+      || { echo "FAIL sources changed since build (run: vtb build):"; echo "$newer" | sed 's/^/       /'; ok=0; }
+  else
+    echo "FAIL not built for run '$VTB_RUN' (run: vtb build)"; ok=0
+  fi
+  if "${T[@]}" ls >/dev/null 2>&1; then
+    "${T[@]}" ls -F '#{session_name}: #{?pane_dead,DEAD,alive} #{pane_current_command}' | sed 's/^/ses  /'
+  else
+    echo "ses  no tmux server on socket $SOCK"
+  fi
+  echo "evid $EVID"
+  [[ $ok == 1 ]] && echo "doctor: OK" || { echo "doctor: NOT OK"; exit 1; }
+  ;;
+
+start)
+  name=${1:?name}; shift
+  size=120x30
+  [[ ${1:-} != -- ]] && { size=$1; shift; }
+  [[ ${1:-} == -- ]] || die "start <name> [WxH] -- <cmd..>"; shift
+  [[ $# -gt 0 ]] || die "start: no command"
+  [[ -x "$BIN/tui-builder" ]] || die "not built (vtb build)"
+  "${T[@]}" has-session -t "$name" 2>/dev/null && die "session '$name' exists; vtb stop $name first"
+  mkdir -p "$RUN_DIR/sessions" "$RUN_DIR/xdg"
+  script="$RUN_DIR/sessions/$name.sh"
+  # A launcher script rather than an inline tmux command: tmux's own
+  # quoting of `$?` and nested quotes silently killed the session in
+  # testing. The trailing sleep keeps the pane readable after exit so
+  # `vtb exit` and post-quit snaps still work.
+  {
+    echo '#!/usr/bin/env bash'
+    echo "cd $(printf %q "$REPO")"
+    echo "export LANG=\${LANG:-C.UTF-8}"
+    echo "export PATH=$(printf %q "$BIN"):\$PATH XDG_CONFIG_HOME=$(printf %q "$RUN_DIR/xdg") TERM=xterm-256color"
+    echo "unset TUI_BUILDER_THEME TUI_BUILDER_SURFACE TUI_BUILDER_COLORS"
+    printf '%q ' "$@"; echo
+    echo 'echo "__VTB_EXIT:$?__"'
+    echo 'sleep 86400'
+  } > "$script"
+  chmod +x "$script"
+  "${T[@]}" new-session -d -s "$name" -x "${size%x*}" -y "${size#*x}" "$script"
+  echo "started '$name' ($size): $*"
+  ;;
+
+keys)  name=${1:?name}; shift; need_session "$name"; "${T[@]}" send-keys -t "$name" "$@"; sleep 0.3 ;;
+type)  name=${1:?name}; shift; need_session "$name"; "${T[@]}" send-keys -t "$name" -l "$*"; sleep 0.3 ;;
+screen) need_session "${1:?name}"; "${T[@]}" "${CAP[@]}" -t "$1" ;;
+
+wait|gone)
+  name=${1:?name}; re=${2:?regex}; secs=${3:-10}; need_session "$name"
+  end=$(( $(date +%s) + secs ))
+  while :; do
+    if "${T[@]}" capture-pane -p -t "$name" | grep -qE -- "$re"; then hit=1; else hit=0; fi
+    [[ $cmd == wait && $hit == 1 ]] && exit 0
+    [[ $cmd == gone && $hit == 0 ]] && exit 0
+    (( $(date +%s) >= end )) && break
+    sleep 0.2
+  done
+  echo "vtb: timed out after ${secs}s ($cmd /$re/). Screen:" >&2
+  "${T[@]}" capture-pane -p -t "$name" >&2
+  exit 1
+  ;;
+
+snap)
+  name=${1:?name}; label=${2:?label}; need_session "$name"
+  f="$EVID/$(next_seq)-$name-$label.txt"
+  "${T[@]}" "${CAP[@]}" -t "$name" > "$f"
+  cat "$f"; echo "--- saved $f"
+  ;;
+
+exit)
+  name=${1:?name}; secs=${2:-10}; need_session "$name"
+  end=$(( $(date +%s) + secs ))
+  while (( $(date +%s) < end )); do
+    code=$("${T[@]}" capture-pane -p -S -200 -t "$name" | sed -n 's/.*__VTB_EXIT:\([0-9]*\)__.*/\1/p' | tail -1)
+    [[ -n "$code" ]] && { echo "$code"; exit 0; }
+    sleep 0.2
+  done
+  die "'$name' still running after ${secs}s"
+  ;;
+
+run)
+  label=${1:?label}; shift
+  [[ ${1:-} == -- ]] || die "run <label> -- <cmd..>"; shift
+  [[ -x "$BIN/wrangl" ]] || die "not built (vtb build)"
+  base="$EVID/$(next_seq)-run-$label"
+  set +e
+  (cd "$REPO" && PATH="$BIN:$PATH" XDG_CONFIG_HOME="$RUN_DIR/xdg" "$@" >"$base.stdout" 2>"$base.stderr" </dev/null)
+  code=$?
+  set -e
+  { echo "\$ $*"; echo "exit: $code"; } > "$base.cmd"
+  echo "exit: $code"; echo "--- stdout"; head -c 4000 "$base.stdout"; echo; echo "--- stderr"; head -c 2000 "$base.stderr"
+  echo "--- saved $base.{cmd,stdout,stderr}"
+  ;;
+
+dir)   d="$RUN_DIR${1:+/$1}"; mkdir -p "$d"; echo "$d" ;;
+keep)  f=${1:?file}; dst="$EVID/$(next_seq)-keep-$(basename "$f")"; cp "$f" "$dst"; echo "saved $dst" ;;
+ls)    "${T[@]}" ls 2>/dev/null || echo "no sessions" ;;
+stop)  "${T[@]}" kill-session -t "${1:?name}" ;;
+
+cleanup)
+  "${T[@]}" kill-server 2>/dev/null || true
+  rm -rf "$BIN" "$RUN_DIR/xdg" "$RUN_DIR/sessions" "$RUN_DIR/scratch"
+  echo "cleaned run '$VTB_RUN'; evidence kept at $EVID"
+  ls "$EVID" 2>/dev/null | sed 's/^/  /' || true
+  ;;
+
+""|-h|--help|help) usage ;;
+*) usage; exit 2 ;;
+esac

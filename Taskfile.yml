@@ -51,6 +51,22 @@ tasks:
       - go build -o bin/tui-builder ./cmd/tui-builder
       - cd "{{.USER_WORKING_DIR}}" && "{{.TASKFILE_DIR}}/bin/tui-builder" {{.CLI_ARGS}}
 
+  verify:
+    desc: Run every verification CI runs beyond go test (smoke journeys + formal model)
+    cmds:
+      - task: verify:smoke
+      - task: verify:formal
+
+  verify:smoke:
+    desc: "Drive the real binaries through every offline user journey in tmux. Pick journeys after `--`: `task verify:smoke -- table nav`"
+    cmds:
+      - verify/smoke {{.CLI_ARGS}}
+
+  verify:formal:
+    desc: Model-check cursor-driven fetch ordering with TLA+ (needs Java; fetches tla2tools 1.7.4 if missing)
+    cmds:
+      - verify/cursor-fetch-order/check
+
   docs:serve:
     desc: Serve the docs site at http://127.0.0.1:8000 with live reload
     deps: [docs:venv]

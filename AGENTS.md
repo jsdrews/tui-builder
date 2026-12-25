@@ -565,6 +565,19 @@ Patterns in `internal/datasource/source_test.go` and
   output via `head -1`. See the per-example smoke loop in commit
   history.
 
+- **Real-binary journeys** — `task verify:smoke` (`verify/smoke`) builds
+  the three binaries and drives them in tmux the way a user does: keys in,
+  screen text out, side effects checked on disk. CI runs it as the `smoke`
+  job. One function per user-facing feature. The why and the gotchas for
+  each live in `.cursor/skills/verify-tui-builder/features/`. Use
+  `verify/vtb` directly for a one-off proof the script doesn't cover.
+- **Formal model** — `task verify:formal` model-checks cursor-driven
+  fetch ordering with TLA+ (`verify/cursor-fetch-order/`). CI runs it as
+  the `formal` job. It passes when each config gives its *expected*
+  result, and today that includes a known violation (#141). A change to
+  the code it covers updates the model and its sync commit in the same
+  change. Its README says how.
+
 When adding a feature, always pick the lowest-fidelity test that
 catches regressions: unit-test the source / build helper / template
 substitution before reaching for an end-to-end harness.

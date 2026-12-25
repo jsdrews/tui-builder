@@ -1,0 +1,169 @@
+#!/usr/bin/env bash
+# smoke: drive the real tui-builder, wrangl and example-launcher binaries
+# through every offline user journey, and fail if any of them breaks.
+#
+#   task verify:smoke                 # all journeys (CI runs this)
+#   verify/smoke table actions        # just these
+#   KEEP=1 verify/smoke nav           # leave the binaries and sessions for poking at
+#
+# Each journey is one function below, named after its recipe in
+# .cursor/skills/verify-tui-builder/features/. The recipe holds the
+# why and the gotchas; this file is what actually runs. Keep them in step.
+#
+# Needs: go, tmux, git, perl. Network: none — every journey here uses
+# offline examples or a scratch config.
+set -uo pipefail
+
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+V="$ROOT/verify/vtb"
+export VTB_RUN=${VTB_RUN:-smoke-$(date +%Y%m%d-%H%M%S)}
+ALL=(table nav actions wrangl launcher)
+
+# Assert on a saved `vtb run` output: the newest file for that label.
+out() { ls -t "$("$V" dir evidence)"/*-run-"$1".stdout | head -1; }
+has() { grep -qE -- "$2" "$1" || { echo "  expected /$2/ in $1:" >&2; head -c 2000 "$1" >&2; return 1; }; }
+# In-place edit that works on both BSD (macOS) and GNU sed's turf.
+edit() { perl -pi -e "$1" "$2"; }
+
+table() {
+  "$V" start tbl -- tui-builder examples/file_fixture.yaml
+  "$V" wait tbl 'Margaret Hamilton'
+  "$V" wait tbl 'Name ▲'
+  "$V" snap tbl render >/dev/null
+  "$V" keys tbl /; "$V" type tbl Plat; "$V" wait tbl '/ Plat'; "$V" wait tbl ' 3 / 3'
+  "$V" snap tbl filtered >/dev/null
+  "$V" gone tbl 'Grace Hopper'
+  "$V" keys tbl Escape; "$V" wait tbl ' 8 / 8'
+  "$V" keys tbl ']'; "$V" wait tbl 'Role ▲'; "$V" wait tbl 'Donald Knuth +│ Architect'
+  "$V" snap tbl sort-role >/dev/null
+  "$V" keys tbl s; "$V" wait tbl 'Role ▼'
+  "$V" snap tbl sort-role-desc >/dev/null
+  "$V" keys tbl q; [[ $("$V" exit tbl) == 0 ]]
+
+  # Refresh journeys run on a scratch copy: examples/ is never edited.
+  local S; S=$("$V" dir scratch)
+  cp examples/fixtures/people.json "$S/people.json"
+  sed -e "s#./examples/fixtures/people.json#$S/people.json#" -e 's/refresh: 5s/refresh: 1s/' \
+    examples/file_fixture.yaml > "$S/fixture.yaml"
+  "$V" start tblr -- tui-builder "$S/fixture.yaml"; "$V" wait tblr 'Ada Lovelace'
+  edit 's/Ada Lovelace/Ada King/' "$S/people.json"
+  "$V" wait tblr 'Ada King' 6        # timer refresh: no key pressed
+  "$V" snap tblr timer-refresh >/dev/null
+  "$V" stop tblr
+
+  edit 's/^\s*refresh: 1s\n//' "$S/fixture.yaml"
+  "$V" start tblm -- tui-builder "$S/fixture.yaml"; "$V" wait tblm 'Ada King'
+  edit 's/Ada King/Ada Byron/' "$S/people.json"
+  sleep 2
+  "$V" screen tblm | grep -q 'Ada King'   # nothing polls without refresh:
+  "$V" keys tblm r; "$V" wait tblm 'Ada Byron' 6
+  "$V" snap tblm manual-refresh >/dev/null
+  "$V" stop tblm
+}
+
+nav() {
+  "$V" start nav -- tui-builder examples/multi.yaml
+  "$V" wait nav 'Americas'
+  "$V" keys nav Down; "$V" keys nav Enter; "$V" wait nav 'Cities in Asia'; "$V" wait nav '^ Regions › Asia *$'
+  "$V" keys nav Down; "$V" keys nav Enter; "$V" wait nav 'notes  : Detail page for Paris'
+  "$V" wait nav '^ Regions › Asia › Paris *$'
+  "$V" snap nav detail >/dev/null
+  "$V" keys nav Escape; "$V" wait nav '^ Regions › Asia *$'; "$V" wait nav '▸ Paris'
+  "$V" keys nav q; sleep 1; "$V" screen nav | head -1 | grep -q 'Regions › Asia'   # quit is root-only
+  "$V" keys nav Escape; "$V" wait nav '^ Regions *$'
+  "$V" keys nav q; [[ $("$V" exit nav) == 0 ]]
+}
+
+actions() {
+  "$V" start act -- tui-builder examples/action_prompts.yaml
+  "$V" wait act 'Cherry'
+  "$V" keys act Down Down; "$V" keys act Enter; "$V" wait act 'Quantity'
+  "$V" gone act 'Priority' 1     # inputs with a default are not asked
+  "$V" type act 3; "$V" keys act Enter; "$V" keys act Enter
+  "$V" wait act 'Order 3 Cherry\(s\) as normal priority\?'
+  "$V" snap act confirm >/dev/null
+  "$V" keys act y; "$V" wait act 'ordered 3 × Cherry'
+  "$V" keys act o; "$V" wait act 'ordered: 3 × Cherry, priority=normal, gift=false'; "$V" wait act 'sh completed'
+  "$V" snap act console >/dev/null
+  "$V" keys act Escape; "$V" keys act q; [[ $("$V" exit act) == 0 ]]
+
+  # A real side effect, checked outside the TUI.
+  local S; S=$("$V" dir scratch)
+  rm -f "$S/TOUCHED"
+  cat > "$S/act.yaml" <<EOF
+actions:
+  touchit:
+    inputs: {f: {type: string, required: true}}
+    run: [touch, "\${inputs.f}"]
+    message: "touched \${inputs.f}"
+tui:
+  components:
+    l: {type: list, items: [$S/TOUCHED]}
+  screen:
+    layout: {component: l}
+    actions:
+      - {key: enter, action: touchit, from: l, bind: {f: "\${selection}"}}
+EOF
+  "$V" start fx -- tui-builder "$S/act.yaml"; "$V" wait fx TOUCHED
+  [[ ! -e $S/TOUCHED ]]
+  "$V" keys fx Enter; "$V" wait fx 'touched /'
+  [[ -e $S/TOUCHED ]]
+  "$V" keys fx q; [[ $("$V" exit fx) == 0 ]]
+}
+
+wrangl() {
+  "$V" run emit -- wrangl examples/file_fixture.yaml fixture >/dev/null
+  has "$(out emit)" '^\[\{"joined":"2024-01-15","name":"Ada Lovelace"'   # root: applied (array, not {people:})
+  [[ $(grep -o '"name"' "$(out emit)" | wc -l) -eq 8 ]]
+
+  "$V" run stdin -- sh -c 'wrangl - fixture < examples/file_fixture.yaml' >/dev/null
+  cmp -s "$(out emit)" "$(out stdin)"
+
+  "$V" run list -- wrangl --list examples/filter_demo.yaml >/dev/null
+  has "$(out list)" '^biz_users +pipeline / filter +one-shot +users'
+  has "$(out list)" '^user_posts .*needs params'
+
+  "$V" run stream -- wrangl --limit 3 examples/stream_exec.yaml ticker >/dev/null
+  [[ $(wc -l < "$(out stream)") -eq 3 ]]
+  has "$(out stream)" 'tick 3"$'
+
+  "$V" run dry -- wrangl --describe-action examples/action_prompts.yaml order --param fruit=Apple --param amount=2 >/dev/null
+  has "$(out dry)" 'sh -c echo "ordered: 2 × Apple, priority=normal, gift=false"'
+}
+
+launcher() {
+  local n; n=$(ls examples/*.yaml | wc -l | tr -d ' ')
+  "$V" start L -- example-launcher
+  "$V" wait L 'action_prompts'; "$V" wait L " $n / $n "
+  "$V" keys L /; "$V" type L file_fix; "$V" keys L Enter; "$V" wait L '▸ file_fixture'
+  "$V" keys L Enter; "$V" wait L 'Margaret Hamilton'; "$V" wait L '^ Examples › People'
+  "$V" keys L Escape; "$V" wait L '^ Examples *$'; "$V" wait L '/ file_fix'
+  "$V" keys L q; [[ $("$V" exit L) == 0 ]]
+}
+
+cd "$ROOT"
+"$V" build || exit 1
+"$V" doctor || exit 1
+picked=("$@"); [[ $# -eq 0 ]] && picked=("${ALL[@]}")
+failed=()
+for j in "${picked[@]}"; do
+  declare -F "$j" >/dev/null || { echo "smoke: unknown journey '$j' (${ALL[*]})" >&2; exit 2; }
+  start=$(date +%s)
+  # errexit inside the subshell only, so one failed journey doesn't stop the
+  # rest. Not `if (set -e; ...)`: bash ignores errexit anywhere inside an
+  # if-condition, subshells included, and every journey "passed".
+  (set -e; "$j"); rc=$?
+  if [[ $rc == 0 ]]; then
+    printf 'PASS  %-9s %ss\n' "$j" $(( $(date +%s) - start ))
+  else
+    printf 'FAIL  %-9s %ss\n' "$j" $(( $(date +%s) - start ))
+    failed+=("$j")
+  fi
+  # Each journey owns its sessions; don't let one leak into the next.
+  "$V" ls 2>/dev/null | cut -d: -f1 | grep -v '^no sessions$' | while read -r s; do "$V" stop "$s"; done
+done
+evid=$("$V" dir evidence)
+[[ ${KEEP:-0} == 1 ]] || "$V" cleanup >/dev/null
+echo "evidence: $evid"
+if [[ ${#failed[@]} -gt 0 ]]; then echo "smoke: FAILED ${failed[*]}"; exit 1; fi
+echo "smoke: all ${#picked[@]} journeys passed"

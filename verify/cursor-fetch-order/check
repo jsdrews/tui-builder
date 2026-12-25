@@ -1,0 +1,97 @@
+#!/usr/bin/env bash
+# check: model-check the cursor-driven fetch ordering (model/CursorFetch.tla)
+# and report whether the code it covers has moved since the sync commit.
+#
+#   verify/cursor-fetch-order/check          # both configs (task verify:formal)
+#   verify/cursor-fetch-order/check current  # code-as-is only
+#
+# Exit 0 when every config gives its EXPECTED result (below), non-zero
+# otherwise. A known finding is an expected result, which is why exit 0
+# does not mean "the property holds": read the summary.
+set -euo pipefail
+
+HERE=$(cd "$(dirname "$0")" && pwd)
+REPO=$(cd "$HERE/../.." && pwd)
+MODEL="$HERE"
+# The coverage record (sync commit + covered files) lives in README.md.
+DOC="$HERE/README.md"
+OUT=${CHECK_OUT:-/tmp/verify-cursor-fetch-order}
+TLA_VERSION=1.7.4
+TLA_SHA256=936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88
+
+# config -> expected result at the sync commit. Change an expectation only
+# together with the model and the sync commit (see README.md).
+#   current  the code as it is            -> VIOLATED by finding F1
+#   guarded  the candidate fix, not code  -> PASS
+# (case, not associative arrays: macOS ships bash 3.2)
+cfg_of() { case $1 in current) echo CursorFetch ;; guarded) echo CursorFetchGuarded ;; esac; }
+expect_of() { case $1 in current) echo "VIOLATED PaneShowsLatestWhenSettled" ;; guarded) echo PASS ;; esac; }
+
+# --- tools: java + a pinned, checksummed tla2tools.jar --------------------
+java_bin() {
+  if [[ -n ${JAVA:-} ]]; then echo "$JAVA"; return; fi
+  if command -v mise >/dev/null && d=$(mise where java@temurin-25 2>/dev/null); then echo "$d/bin/java"; return; fi
+  if java -version >/dev/null 2>&1; then echo java; return; fi
+  echo "check: no Java runtime. Install one (e.g. 'mise install java@temurin-25') or set JAVA=" >&2; exit 2
+}
+tla_jar() {
+  local jar=${TLA2TOOLS_JAR:-}
+  if [[ -z $jar ]] && command -v mise >/dev/null && d=$(mise where http:tla2tools@$TLA_VERSION 2>/dev/null); then jar="$d/tla2tools.jar"; fi
+  if [[ -z $jar ]]; then
+    jar="${XDG_CACHE_HOME:-$HOME/.cache}/tla2tools/$TLA_VERSION/tla2tools.jar"
+    if [[ ! -f $jar ]]; then
+      mkdir -p "$(dirname "$jar")"
+      curl -fsSL -o "$jar.tmp" "https://github.com/tlaplus/tlaplus/releases/download/v$TLA_VERSION/tla2tools.jar"
+      mv "$jar.tmp" "$jar"
+    fi
+  fi
+  local got; got=$(shasum -a 256 "$jar" | awk '{print $1}')
+  [[ $got == "$TLA_SHA256" ]] || { echo "check: $jar is not tla2tools $TLA_VERSION (sha256 $got)" >&2; exit 2; }
+  echo "$jar"
+}
+
+# --- drift: has covered code changed since the sync commit? ---------------
+drift() {
+  local sync files
+  sync=$(sed -n 's/^Sync commit: `\([0-9a-f]*\)`.*/\1/p' "$DOC")
+  files=$(sed -n '/^## Coverage/,/^## /p' "$DOC" | grep -o '`internal/[^`]*\.go`' | tr -d '`' | sort -u)
+  echo "sync commit: $sync"
+  if ! git -C "$REPO" cat-file -e "$sync^{commit}" 2>/dev/null; then
+    echo "drift: unknown (sync commit not in this clone; a shallow checkout needs fetch-depth: 0)"
+    return
+  fi
+  local changed
+  changed=$(cd "$REPO" && { git diff --name-only "$sync" -- $files; git diff --name-only --cached -- $files; } | sort -u)
+  if [[ -z $changed ]]; then
+    echo "drift: none (covered files are as of the sync commit)"
+  else
+    echo "drift: covered files changed since $sync. Re-read the code map in CursorFetch.tla before trusting the result:"
+    (cd "$REPO" && git diff --stat "$sync" -- $changed | sed 's/^/  /')
+  fi
+}
+
+# --- run -------------------------------------------------------------------
+J=$(java_bin); JAR=$(tla_jar)
+mkdir -p "$OUT"
+if [[ $# -gt 0 ]]; then which=("$@"); else which=(current guarded); fi
+status=0
+drift
+for name in "${which[@]}"; do
+  cfg=$(cfg_of "$name"); [[ -n $cfg ]] || { echo "check: unknown config '$name' (current|guarded)" >&2; exit 2; }
+  log="$OUT/$name.out"
+  (cd "$MODEL" && "$J" -XX:+UseParallelGC -jar "$JAR" -config "$cfg.cfg" -workers auto \
+      -metadir "$OUT/states-$name" -cleanup CursorFetch.tla) > "$log" 2>&1 || true
+  if grep -q "No error has been found" "$log"; then
+    got=PASS
+  elif inv=$(sed -n 's/^Error: Invariant \([A-Za-z]*\) is violated\.$/\1/p' "$log" | head -1) && [[ -n $inv ]]; then
+    got="VIOLATED $inv"
+  else
+    got="ERROR (not a property result: a model or tool error, see $log)"
+  fi
+  states=$(sed -n 's/.* \([0-9]*\) distinct states found.*/\1/p' "$log" | tail -1)
+  if [[ $got == "$(expect_of "$name")" ]]; then mark=as-expected; else mark=UNEXPECTED; status=1; fi
+  printf '%-8s %-40s %-12s states=%s  log=%s\n' "$name" "$got" "$mark" "${states:-?}" "$log"
+done
+[[ $status == 0 ]] && echo "check: every config gave its expected result" \
+  || echo "check: a result changed. Read verify/cursor-fetch-order/README.md 'Reading a result' before touching the model"
+exit $status
