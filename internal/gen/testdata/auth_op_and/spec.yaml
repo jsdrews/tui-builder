@@ -1,0 +1,25 @@
+openapi: 3.0.3
+info: {title: Op And, version: "1"}
+servers: [{url: "https://api.example.com"}]
+security: [{Bearer: []}]
+paths:
+  /both:
+    get:
+      security: [{HeaderKey: [], QueryKey: []}]
+      responses: {"200": {description: OK, content: {application/json: {schema: {type: object, properties: {id: {type: string}}}}}}}
+  /plus:
+    get:
+      security: [{Bearer: [], QueryKey: []}]
+      responses: {"200": {description: OK, content: {application/json: {schema: {type: object, properties: {id: {type: string}}}}}}}
+  /same:
+    get:
+      security: [{Bearer: []}]
+      responses: {"200": {description: OK, content: {application/json: {schema: {type: object, properties: {id: {type: string}}}}}}}
+    post:
+      security: [{HeaderKey: [], QueryKey: []}]
+      responses: {"204": {description: Done}}
+components:
+  securitySchemes:
+    Bearer: {type: http, scheme: bearer}
+    HeaderKey: {type: apiKey, in: header, name: X-Api-Key}
+    QueryKey: {type: apiKey, in: query, name: api_key}

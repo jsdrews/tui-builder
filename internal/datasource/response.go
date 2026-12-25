@@ -44,7 +44,37 @@ func (s *httpSource) sendOnce(ctx context.Context, url, body string, extra http.
 	if int64(len(raw)) > s.maxBody {
 		return nil, fmt.Errorf("response larger than %s (max_body)", sizeText(s.maxBody))
 	}
-	return answered(resp, raw), nil
+	r := answered(resp, raw)
+	if isEventStream(r.header.Get("Content-Type")) {
+		// A request answered with a short event stream, as an MCP
+		// server answers a JSON-RPC call: the answer is its last event.
+		r.raw = lastEvent(raw)
+	}
+	return r, nil
+}
+
+// lastEvent is the data of the last event in an event stream holding
+// JSON, or of the last event when none does.
+func lastEvent(raw []byte) []byte {
+	var ev sseEvent
+	var last, lastJSON string
+	take := func(data string, ok bool) {
+		if !ok {
+			return
+		}
+		last = data
+		if json.Valid([]byte(data)) {
+			lastJSON = data
+		}
+	}
+	for _, line := range strings.Split(strings.ReplaceAll(string(raw), "\r\n", "\n"), "\n") {
+		take(ev.add(line))
+	}
+	take(ev.flush())
+	if lastJSON != "" {
+		return []byte(lastJSON)
+	}
+	return []byte(last)
 }
 
 // sizeText writes a byte count the way max_body is written.

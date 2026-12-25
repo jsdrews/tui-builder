@@ -61,7 +61,7 @@ func attachWrites(ctx context.Context, s *spec, p *preset, writes []op, screens 
 func placeWrite(o op, lists map[string]*built) (writeOp, string) {
 	segs := strings.Split(strings.Trim(o.path, "/"), "/")
 	// A collection action: the list's path exactly (an orphan's with its
-	// startup parameter).
+	// asked-for parameter).
 	if b := lists[o.path]; b != nil {
 		return writeOp{op: o, list: b}, ""
 	}
@@ -143,14 +143,18 @@ func (w writeOp) attach(ctx context.Context, s *spec, p *preset, actions *yaml.N
 
 	act := mapping("extends", str(p.name), "method", str(o.method))
 	url := o.path
-	if b.orphan != "" {
-		url = strings.Replace(url, "{"+b.orphan+"}", "${env."+p.env+"_"+envName(snake(b.orphan))+"}", 1)
-	}
 	inputs := mapping()
 	var notes []string
 	order := 0
 	nextOrder := func() *yaml.Node { order++; return intNode(order) }
 	binding := mapping()
+	// An orphan's parameter was asked for when its screen opened.
+	if b.orphan != "" {
+		name := snake(b.orphan)
+		url = strings.Replace(url, "{"+b.orphan+"}", "${inputs."+name+"}", 1)
+		add(inputs, name, flow(mapping("required", boolean(true), "segment", boolean(true))))
+		add(binding, "bind", flow(mapping(name, str("${params."+name+"}"))))
+	}
 	if item {
 		prop := idProperty(b.item, w.param, listSeg)
 		if prop == "" {
@@ -237,7 +241,7 @@ func (w writeOp) attach(ctx context.Context, s *spec, p *preset, actions *yaml.N
 	if multi {
 		add(act, "multi", boolean(true))
 	}
-	if unset, auth, comment, err := p.opAuth(ctx, s, o, title); err == nil {
+	if unset, auth, comment, err := p.opAuth(ctx, s, o, title, act); err == nil {
 		switch {
 		case unset:
 			keyed(act, "unset", flow(strs([]string{"auth"})), "This operation takes no auth.")

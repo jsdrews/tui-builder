@@ -5,7 +5,11 @@ import (
 	"strconv"
 	"time"
 
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/jsdrews/tuilib/pkg/form"
+	"github.com/jsdrews/tuilib/pkg/geom"
 
 	cfg "github.com/jsdrews/tui-builder/internal/config"
 	"github.com/jsdrews/tui-builder/internal/expr"
@@ -84,8 +88,19 @@ func typeValidator(typ string) func(any) error {
 // Required and the field's check are the form's own enforcement: submit
 // refuses, the label gains a "*", and the offending field's border tints
 // with the reason. A select always has a highlighted option, so required
-// there means "picked on purpose": it starts with nothing highlighted.
+// there means "picked on purpose": it starts with nothing highlighted, and
+// highlights its first option when it's reached. Under the field goes its
+// description, if it has one.
 func FormField(key, label string, p cfg.Parameter, initial string) form.Field {
+	f := bareField(key, label, p, initial)
+	pick := p.Required && len(p.Options) > 0
+	if p.Description == "" && !pick {
+		return f
+	}
+	return &guidedField{Field: f, note: p.Description, pick: pick}
+}
+
+func bareField(key, label string, p cfg.Parameter, initial string) form.Field {
 	check := FieldValidator(p)
 	switch {
 	case len(p.Options) > 0:
@@ -136,4 +151,58 @@ func indexOf(opts []string, want string) int {
 		}
 	}
 	return 0
+}
+
+// noteWidth is what a description wraps to in a form modal.
+const noteWidth = 54
+
+// guidedField is a form field with its description under it, and, on a
+// required select, a highlight once the field is reached: tuilib leaves
+// one with nothing highlighted until the first arrow key.
+type guidedField struct {
+	form.Field
+	note  string
+	pick  bool
+	style lipgloss.Style
+}
+
+func (g *guidedField) Update(msg tea.Msg) (form.Field, tea.Cmd) {
+	next, cmd := g.Field.Update(msg)
+	g.Field = next
+	return g, cmd
+}
+
+func (g *guidedField) Focus() tea.Cmd {
+	cmd := g.Field.Focus()
+	if g.pick && g.Field.Value() == "" {
+		g.Field, _ = g.Field.Update(tea.KeyMsg{Type: tea.KeyDown})
+	}
+	return cmd
+}
+
+func (g *guidedField) SetStyles(s *form.Styles) {
+	g.Field.SetStyles(s)
+	if s != nil {
+		g.style = s.Placeholder
+	}
+}
+
+func (g *guidedField) View(r geom.Rect, focused bool) string {
+	v := g.Field.View(r, focused)
+	if g.note == "" {
+		return v
+	}
+	return v + "\n" + g.style.PaddingLeft(1).Render(ansi.Wordwrap(g.note, max(r.W-1, noteWidth), ""))
+}
+
+// FieldRows is how many rows FormField's field takes in a form modal.
+func FieldRows(p cfg.Parameter) int {
+	rows := 3
+	if n := len(p.Options); n > 0 {
+		rows = min(n+2, 6)
+	}
+	if p.Description != "" {
+		rows += lipgloss.Height(ansi.Wordwrap(p.Description, noteWidth, ""))
+	}
+	return rows
 }

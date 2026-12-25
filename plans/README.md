@@ -29,6 +29,10 @@ section in the plan gets trimmed or deleted.
   resume, app and component options, and the docs fixes. **All landed**
   (#62–#72); kept as the record of how, with what changed during the
   build and the follow-ups it left. It replaced the old `tabs.md` draft.
+- [`tuilib-form.md`](tuilib-form.md) — what tuilib's `pkg/form` needs:
+  a better-looking form, field notes, and a select that highlights when
+  it's reached. **Proposed** for tuilib; tui-builder works around the
+  last two today.
 - [`http-source.md`](http-source.md) — the locked spec for `type: http`:
   presets, `query:`, `json:`/`form:` bodies, locators, error handling,
   pagination strategies, `auth:`, `retry:`, conditional GET and a
@@ -64,8 +68,18 @@ section in the plan gets trimmed or deleted.
   field valid on it commented out, defaults and descriptions generated
   from the `docs/reference` tables. Four PRs, all built and
   uncommitted.
-- [`add-http.md`](add-http.md) — `tui-builder add http <url>`: `add
-  exec` for one HTTP endpoint. One GET, sampled into an http source and a
-  component, with credentials written as `${env.X}`, paging read from
-  the live response, and `--into` reusing a matching preset. Proposed,
-  not decided; five PRs, with the open questions listed.
+- [`add-http.md`](add-http.md) — `tui-builder add http <url>` or `add
+  http -- curl …`: `add exec` for one HTTP request. Sent once, sampled
+  into an http source and a component, with credentials written as
+  `${env.X}`, paging read from the live response, MCP `tools/call`
+  rows found, and `--into` reusing a matching preset. Decided; five PRs,
+  all built and uncommitted.
+- [`http-client.md`](http-client.md) — the http source as a client:
+  transport (`tls:`, `proxy:`, `unix_socket:`), `wrangl --curl` (a
+  source back to curl, secrets as `$VAR`), and `session:` (requests run
+  first, captured values reused: logins, CSRF, MCP `initialize`).
+  Nothing new to depend on: the standard library, and the OAuth2 token
+  code generalised. Decided, not scheduled; six PRs.
+- [`pipeline-builder.md`](pipeline-builder.md) — an idea, not yet a
+  plan: building pipelines from a config's sources, as `add` builds
+  sources. Three ways it could go, and the questions to settle first.

@@ -17,7 +17,8 @@ no `lifecycle:` setting:
 
 A source that declares a required parameter with no default "needs
 params": it can only run once a caller passes arguments for them (a push binding,
-`on_cursor`, a join, or `wrangl --param`).
+`on_cursor`, a join, or `wrangl --param`). A screen bound to one asks for
+what its push or menu item didn't fill when it opens.
 
 ## Fields shared by leaf sources
 
@@ -25,7 +26,7 @@ params": it can only run once a caller passes arguments for them (a push binding
 |---|---|---|---|---|
 | `type` | string | — | required | `http`, `exec`, `file`, `websocket`, `static` or `merge` (or an operator, see [pipelines.md](pipelines.md)). |
 | `parameters` | map | — | any kind | Typed inputs the source references as `${params.NAME}`. See [parameters](#parameters). |
-| `root` | string | — (whole value) | — | Dot-path selecting the iterable inside the response, e.g. `items` or `data.results`. |
+| `root` | string | — (whole value) | — | Dot-path selecting the iterable inside the response, e.g. `items` or `data.results`. A path that meets a string holding a JSON object or array reads into it, as an MCP tool's rows sent as text: `result.content.0.text.items`. |
 | `format` | string | `json` | — | `json` parses the response; `text` keeps it as a raw string (for logs and plain-text endpoints). |
 | `refresh` | duration | — (fetch once) | not with `follow` | Poll interval. A hidden tab or a screen under a push skips its polls and refetches when shown again. |
 | `poll_hidden` | bool | `false` | — | Keeps polling while the source's tab is hidden or its screen is covered by a push. TUI-only: `wrangl` ignores it. |
@@ -119,7 +120,7 @@ endpoints with `follow: true`.
 | `graphql` | map | — | not with `json`, `form`, `body` | A GraphQL request: `query` and `variables`. See [GraphQL](#graphql). |
 | `empty_on` | list of int | — | not a 2xx | Statuses answered with the empty result (`null`) instead of an error, e.g. `[404]` for a lookup. See [responses](#responses). |
 | `error_path` | [locator](#locators) | built-in guesses | — | Where an error's message is. On a 2xx, a value there makes the response an error. See [responses](#responses). |
-| `follow` | bool | `false` | not with `paginate`, `window` | Streams: holds the response open and emits one event per line (kube `?follow=true`, SSE, NDJSON feeds). |
+| `follow` | bool | `false` | not with `paginate`, `window` | Streams: holds the response open and emits one event per line (kube `?follow=true`, NDJSON feeds). On a `text/event-stream` response, one event per Server-Sent Event: its `data:` lines, joined, with the other fields dropped, so a JSON payload reads like any other. Without `follow`, a `text/event-stream` answer is read whole and its last event holding JSON is the response, as an MCP server answers a JSON-RPC call. |
 | `paginate` | map | — | json; not with `follow`, `window` | Walks every page up front into one list. See [`paginate`](#paginate). |
 | `window` | map | — | json; not with `follow`, `paginate` | Fetches only the rows on screen and lets the server filter and sort. See [`window`](#window). |
 
@@ -206,8 +207,8 @@ from wrangl), and the `Content-Type` of a `json:` or `form:` body.
 
 **Empty results:** a `204`, a `2xx` with no body, and any status listed
 in `empty_on:` answer with the empty result (`null`, or `""` with
-`format: text`): a component shows nothing, and a join lookup finds no
-match.
+`format: text`): a component clears what it showed, and a join lookup
+finds no match.
 
 **Errors:** any other non-`2xx` is an error, reported as
 `<source>: HTTP 404 Not Found — <message>`. The message comes from
@@ -512,13 +513,14 @@ expressions as `params.NAME` (see
 | `type` | string | `string` | — | `string`, `int`, `bool` or `duration`. |
 | `required` | bool | `false` | not with `default` | The source can't run until a caller supplies a value. |
 | `default` | string | — | not with `required` | Used when no caller supplies one. |
-| `description` | string | — | — | One-line summary, shown by `wrangl --describe`. |
+| `description` | string | — | — | One-line summary, shown by `wrangl --describe` and under the field in a form. |
 | `segment` | bool | `false` | — | The value is one URL path segment: in a `url:` path it's fully escaped, `/` included (`a/b` → `a%2Fb`). Without it `/` is kept, so `owner/repo` spans two segments. An OpenAPI `in: path` parameter. |
 
 The form fields (`label`, `placeholder`, `options`, `mask`, `order`) are
 accepted too but only matter where a parameter is rendered as a form
-field, which is in [action inputs](actions.md#inputs) and
-[boot prompts](app.md#appprompts).
+field: in [action inputs](actions.md#inputs),
+[boot prompts](app.md#appprompts), and the form a screen opens with when
+it needs a value nothing gave it.
 
 Resolution: the caller's value, else `default`, else an error if
 `required`, else empty. A supplied name the source doesn't declare is an

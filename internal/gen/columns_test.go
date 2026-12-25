@@ -270,7 +270,42 @@ func TestOrgsPickedFromSameEndingList(t *testing.T) {
 		t.Errorf("no warning about the missing auth: %q", res.Warnings)
 	}
 	res = gen(Select{Tags: []string{"issues"}})
-	if !strings.Contains(string(res.Config), "prompts:") || len(res.Hints) != 1 || !strings.Contains(res.Hints[0], "--operation orgs/list-mine (GET /user/orgs)") {
+	if strings.Contains(string(res.Config), "prompts:") || !strings.Contains(string(res.Config), "url: /orgs/${params.org}/issues") || len(res.Hints) != 1 || !strings.Contains(res.Hints[0], "--operation orgs/list-mine (GET /user/orgs)") {
 		t.Errorf("--tag issues: hints %q", res.Hints)
+	}
+}
+
+// A value no list can give is asked for at its screen, never at startup:
+// the screen opens from a menu.
+func TestAskedScreensOpenFromAMenu(t *testing.T) {
+	res, err := Generate(context.Background(), Options{Input: Input{Spec: "-", Stdin: strings.NewReader(`
+openapi: 3.0.3
+info: {title: T, version: "1"}
+servers: [{url: "http://x"}]
+paths:
+  /a:
+    get: {responses: {"200": {description: OK, content: {application/json: {schema: {type: array, items: {type: object, properties: {name: {type: string}}}}}}}}}
+  /entry:
+    get:
+      parameters:
+        - {name: part, in: query, required: true, description: which part, schema: {type: string, enum: [x, y]}}
+      responses: {"200": {description: OK, content: {application/json: {schema: {type: object, properties: {name: {type: string}}}}}}}
+`)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := string(res.Config)
+	for _, want := range []string{
+		"part: {required: true, label: Part, options: [x, y], description: which part}",
+		"query: {part: '${params.part}'}",
+		"component: more_menu",
+		"screen: entry",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("no %q in:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "prompts:") {
+		t.Errorf("a boot form:\n%s", out)
 	}
 }

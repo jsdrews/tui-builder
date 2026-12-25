@@ -11,6 +11,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os/exec"
 	"sort"
 	"strings"
@@ -228,7 +229,7 @@ type Model struct {
 	// site didn't bind — each becomes a field generated from its own
 	// Parameter. pendingBinding / pendingInputs / pendingSel carry the
 	// action context across the modal so onSubmit can resume the flow;
-	// pendingFields sizes the overlay.
+	// pendingRows sizes the overlay.
 	formModal *form.Model
 	// inspectModal shows an eventlog item's raw data when enter has no
 	// action bound to it. esc closes it.
@@ -243,8 +244,10 @@ type Model struct {
 	pendingSels    []build.Selection
 	// pendingFan is a fan-out held behind the confirm modal: one
 	// dialog gates N runs, not one dialog per row.
-	pendingFan    func() tea.Cmd
-	pendingFields int
+	pendingFan  func() tea.Cmd
+	pendingRows int
+	// pendingPush is the screen the form is collecting values for.
+	pendingPush *pendingPush
 
 	// pendingResolved is the action awaiting a confirm answer.
 	pendingResolved *action.Resolved
@@ -252,6 +255,8 @@ type Model struct {
 	// kept so runner.Captured can be turned back into a Result carrying
 	// the action's own message: / error_message:.
 	pendingRun *action.Resolved
+	// results holds what shell-launched runs had to say, by tag.
+	results *runResults
 
 	// id scopes this screen's internal messages; runs holds the
 	// subprocesses it launched; covered is set while a screen it pushed
@@ -605,9 +610,9 @@ func (m *Model) Layout() layout.Node {
 			return layout.Center(r.W*4/5, r.H*4/5, layout.Sized(modal)).Render(r)
 		}))
 	case m.formModal != nil:
-		// Height scales with the field count: 3 rows per field (input
-		// is bordered) + 3 for title + submit button + breathing room.
-		h := 3 + 3*m.pendingFields
+		// Height scales with the fields, + 5 for the frame, its padding
+		// and the submit button.
+		h := 5 + m.pendingRows
 		if h < 9 {
 			h = 9
 		}
@@ -627,6 +632,15 @@ func (m *Model) update(msg tea.Msg) (tscreen.Screen, tea.Cmd) {
 	if m.formModal != nil {
 		switch x := msg.(type) {
 		case form.SubmittedMsg:
+			if p := m.pendingPush; p != nil {
+				m.clearPendingForm()
+				params := maps.Clone(p.params)
+				if params == nil {
+					params = map[string]string{}
+				}
+				maps.Copy(params, stringifyFormValues(x.Values))
+				return m, m.pushScreen(p.screen, p.sel, params)
+			}
 			b := m.pendingBinding
 			sel := m.pendingSel
 			inputs := m.pendingInputs
@@ -786,10 +800,22 @@ func (m *Model) update(msg tea.Msg) (tscreen.Screen, tea.Cmd) {
 		// A claimed run: the rows' claim learns the outcome. The run's
 		// summary already streamed into the console and the shell posts
 		// the receipt, so there's nothing more to report.
+		said, spoke := m.results.take(x.Tag)
 		if cmd, ok := m.closeClaim(x.Tag, x.Err); ok {
+			if spoke {
+				return m, tea.Batch(cmd, reportSummary(said))
+			}
 			return m, cmd
 		}
 		if !m.ownsRun(x.Cmd) {
+			return m, nil
+		}
+		// A run the shell launched: it has posted its receipt, which
+		// stands unless the action says something better.
+		if spoke {
+			return m, reportSummary(said)
+		}
+		if x.Tag != "" {
 			return m, nil
 		}
 		// A non-interactive run finished. Its stdout/stderr already
@@ -1015,7 +1041,9 @@ func (m *Model) handleFetch(msg fetchMsg) tea.Cmd {
 		}
 		if rd, ok := msg.reads[compName]; ok {
 			build.ApplyRead(c, rd, msg.data, readErr, m.th)
-		} else if msg.data != nil {
+		} else if !failed {
+			// A nil with no error is an answer: empty_on or a 204 says
+			// there's nothing, so what was on screen has to go.
 			build.ApplyData(c, msg.data, m.th)
 		}
 	}
@@ -1458,6 +1486,9 @@ func (m *Model) startAction(b cfg.ActionBinding) (tea.Cmd, bool) {
 	if b.From == "" || b.From == focusedName {
 		sels = m.selectionsFor(b, cur)
 	}
+	if needsRow(b, sels) {
+		return app.Info(noRowSelected), true
+	}
 	sel := build.Selection{}
 	if len(sels) > 0 {
 		sel = sels[0]
@@ -1477,7 +1508,10 @@ func (m *Model) startAction(b cfg.ActionBinding) (tea.Cmd, bool) {
 		m.pendingInputs = inputs
 		m.pendingSel = sel
 		m.pendingSels = sels
-		m.pendingFields = len(missing)
+		m.pendingRows = 0
+		for _, name := range missing {
+			m.pendingRows += build.FieldRows(*def.Inputs[name])
+		}
 		return f.Init(), true
 	}
 	return m.actionAfterInputs(b, def, sel, sels, inputs), true
@@ -1517,7 +1551,7 @@ func (m *Model) actionAfterInputs(b cfg.ActionBinding, def *cfg.Action, sel buil
 		label := labelOr(b.Label, b.Action)
 		launch := func() tea.Cmd {
 			return runner.GoWith(runner.GoOptions{
-				Label: label, Detail: label + " · " + sel.String, Tag: tag, Run: runFunc(resolved),
+				Label: label, Detail: label + " · " + sel.String, Tag: tag, Run: runFunc(resolved, m.recorder(tag)),
 			})
 		}
 		if b.Confirm.Message != "" {
@@ -1628,7 +1662,8 @@ func (m *Model) clearPendingForm() {
 	m.pendingInputs = nil
 	m.pendingSel = build.Selection{}
 	m.pendingSels = nil
-	m.pendingFields = 0
+	m.pendingRows = 0
+	m.pendingPush = nil
 }
 
 // resolveBinds turns a binding's bind: templates into concrete input
@@ -1867,6 +1902,11 @@ func (m *Model) openMenuItem(msg tea.Msg) tea.Cmd {
 // pushScreen builds the named screen with sel and params and pushes it,
 // pausing this one's polls while it's covered.
 func (m *Model) pushScreen(name string, sel build.Selection, params map[string]string) tea.Cmd {
+	if s := m.multi.Screens[name]; s != nil {
+		if asks := build.UnfilledParams(s, m.multi.Components, m.multi.Sources, params); len(asks) > 0 {
+			return m.askForScreen(name, s, sel, params, asks)
+		}
+	}
 	child, err := BuildMulti(name, m.multi, sel, params, m.th)
 	if err != nil {
 		return app.Error(fmt.Sprintf("%s: %v", name, err))
@@ -1876,6 +1916,31 @@ func (m *Model) pushScreen(name string, sel build.Selection, params map[string]s
 		m.pushed = append(m.pushed, cancel)
 	}
 	return tea.Batch(pause, tscreen.Push(child))
+}
+
+// pendingPush is a push held behind the form that collects its values.
+type pendingPush struct {
+	screen string
+	sel    build.Selection
+	params map[string]string
+}
+
+// askForScreen opens a form for the values a screen's sources require and
+// nothing has given them, titled with the screen it's asking for.
+func (m *Model) askForScreen(name string, s *cfg.Screen, sel build.Selection, params map[string]string, asks []build.Unfilled) tea.Cmd {
+	fields := make([]form.Field, len(asks))
+	m.pendingRows = 0
+	for i, a := range asks {
+		fields[i] = build.FormField(a.Name, labelOr(a.Label, a.Name), a.Parameter, a.Default)
+		m.pendingRows += build.FieldRows(a.Parameter)
+	}
+	opts := build.FormOptions(m.th).With(fields)
+	opts.Title = labelOr(build.Substitute(s.Title, sel), name)
+	opts.SubmitText = "Open"
+	f := form.New(opts)
+	m.formModal = &f
+	m.pendingPush = &pendingPush{screen: name, sel: sel, params: params}
+	return f.Init()
 }
 
 func (m *Model) pushAction(b cfg.ActionBinding, def *cfg.Action, sel build.Selection) (tea.Cmd, bool) {
@@ -2299,10 +2364,8 @@ func (m *Model) applyCursorFetch(x cursorFetchMsg) tea.Cmd {
 	if x.err != nil {
 		return app.Error(fmt.Sprintf("cursor fetch %s: %v", x.target, x.err))
 	}
-	if x.data != nil {
-		build.ApplyData(c, x.data, m.th)
-		// Same wake fan-out as handleFetch — see postApplyMsg's doc.
-		return func() tea.Msg { return postApplyMsg{} }
-	}
-	return nil
+	// A nil is an answer here too: the last row's detail has to go.
+	build.ApplyData(c, x.data, m.th)
+	// Same wake fan-out as handleFetch — see postApplyMsg's doc.
+	return func() tea.Msg { return postApplyMsg{} }
 }

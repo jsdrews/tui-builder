@@ -138,6 +138,7 @@ func newAddCmd() *cobra.Command {
 		},
 	}
 	add.AddCommand(newAddExecCmd())
+	add.AddCommand(newAddHTTPCmd())
 	add.Hidden = !add.HasSubCommands()
 	return add
 }

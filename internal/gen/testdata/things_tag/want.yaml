@@ -14,11 +14,6 @@ app:
       description: Bearer token for Things API.
       # from: {command: [pass, show, things-api/token]}
       # from: {file: ~/.config/things-api/token}
-  prompts:
-    - key: THINGS_API_OWNER_ID
-      label: Owner id
-      type: int
-      required: true
   action_groups: [read, write]
 data:
   presets:
@@ -47,7 +42,9 @@ data:
         thing_id: {required: true, segment: true}
     owner_things:
       extends: things_api
-      url: /owners/${env.THINGS_API_OWNER_ID}/things
+      url: /owners/${params.owner_id}/things
+      parameters:
+        owner_id: {required: true, label: Owner id, type: int, segment: true}
       root: entries
       window:
         page_param: page
@@ -161,6 +158,11 @@ tui:
         # More fields from the schema; uncomment one to add it:
         # - {title: Id, value: id}
         # - {title: Owner id, value: owner_id}
+    more_menu:
+      type: menu
+      title: More
+      items:
+        - {group: owners, label: Owner things, screen: owner_things, description: 'GET /owners/{owner_id}/things'}
   initial: home
   screens:
     home:
@@ -173,8 +175,11 @@ tui:
             - {key: n, action: create_thing, label: Create Thing}
             - {key: e, action: update_thing, label: Edit, from: things, bind: {thing_id: '${selection.Id}'}}
             - {key: d, action: delete_thing, label: Delete, from: things, bind: {thing_id: '${selection.Id}'}, confirm: 'Delete ${selection.Name}?'}
-        - label: Owner things
-          layout: {component: owner_things}
+        - label: More
+          layout: {component: more_menu}
+    owner_things:
+      title: Owner things
+      layout: {component: owner_things}
     thing:
       title: Thing ${selection.Name}
       layout: {component: thing}

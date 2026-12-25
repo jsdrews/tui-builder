@@ -186,8 +186,8 @@ A prompt is a `key` plus the same field vocabulary an action input uses
 | `type` | string | `string` | — | The data type: `string`, `int`, `bool` or `duration`. It also picks the widget: `bool` is a yes/no toggle, anything else a text input, unless `options:` makes it a select. |
 | `label` | string | the key | — | The field's caption. |
 | `default` | string | — | not with `required` | The starting value. For `bool`, `"true"` / `"false"`; with `options:`, one of the options. |
-| `required` | bool | `false` | not with `default` | The form won't submit while the field is empty. On a select, nothing starts highlighted, so the answer is picked on purpose. |
-| `description` | string | — | — | One-line summary, shown by `wrangl --describe`. |
+| `required` | bool | `false` | not with `default` | The form won't submit while the field is empty. On a select, nothing is highlighted until the field is reached, so an answer is never submitted unseen. |
+| `description` | string | — | — | Shown under the field in the form. |
 | `placeholder` | string | — | text inputs | Hint shown inside an empty text input. |
 | `options` | list of string | — | not with `mask` | Turns the field into a select over these values. |
 | `mask` | bool | `false` | not with `options` | Shows typed characters as bullets. Display only: the value is still the real string everywhere else. |

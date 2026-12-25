@@ -1,6 +1,7 @@
 package datasource
 
 import (
+	"encoding/json"
 	"fmt"
 	"strconv"
 	"strings"
@@ -13,6 +14,9 @@ import (
 //	"a.0.b"        array index expressed as a dotted segment
 //	""             return v unchanged
 //
+// A segment that meets a string holding a JSON object or array reads
+// into that JSON, so "result.content.0.text.items" reaches the rows an
+// MCP tool returns as text.
 // Missing keys / out-of-range indices return nil. Type-mismatches (e.g.
 // indexing a non-array) also return nil — callers render nil as the empty
 // string. The function never panics.
@@ -24,6 +28,9 @@ func Get(v any, path string) any {
 	for _, seg := range splitPath(path) {
 		if cur == nil {
 			return nil
+		}
+		if s, ok := cur.(string); ok {
+			cur = decodedJSON(s)
 		}
 		switch c := cur.(type) {
 		case map[string]any:
@@ -126,12 +133,31 @@ func splitPath(p string) []string {
 // applyRoot slices v by the dot-path root, returning v unchanged when
 // root is empty. Sources call this at the end of Fetch so the value
 // they hand back is already "useful" — bindings (and merge composers)
-// can consume it without a second slicing step.
+// can consume it without a second slicing step. A root that ends on a
+// string holding a JSON object or array gives that JSON.
 func applyRoot(v any, root string) any {
 	if root == "" {
 		return v
 	}
-	return Get(v, root)
+	out := Get(v, root)
+	if s, ok := out.(string); ok {
+		return decodedJSON(s)
+	}
+	return out
+}
+
+// decodedJSON is s parsed, when s holds a JSON object or array, and s
+// unchanged otherwise.
+func decodedJSON(s string) any {
+	t := strings.TrimSpace(s)
+	if t == "" || t[0] != '{' && t[0] != '[' {
+		return s
+	}
+	var v any
+	if err := json.Unmarshal([]byte(t), &v); err != nil {
+		return s
+	}
+	return v
 }
 
 // Iter returns v as a slice when v is a JSON array, or wraps a single

@@ -55,7 +55,7 @@ select text for copying.
 
 Each has its own `--help`.
 
-`init`, `gen` and `add exec` all print the config they make to stdout,
+`init`, `gen`, `add exec` and `add http` all print the config they make to stdout,
 with what they report on stderr, so the config can be piped. `-o FILE`
 writes it to a file instead, refusing one that exists unless `--force`.
 
@@ -194,13 +194,16 @@ still generate.
     `slug`) before `id`;
   - a **singleton** (no path parameters, one object) is an inspector.
 
-  A required query parameter is asked for at startup (`app.prompts`; an
-  enum is a select) and sent from the environment; optional ones are left
+  A required query parameter is a required source parameter (an enum is
+  a select), asked for when its screen opens; optional ones are left
   out. A sub-list whose parent list isn't generated (the spec has none, or
   `--tag` left it out) is a list of its own, its path parameter asked for
-  at startup the same way. When the spec has a list that could offer the
-  parameter as a choice but the selection left it out, a hint names the
-  `--operation` to add. A spec with nothing to show stops with
+  the same way. These screens open from a menu, so a generated app never
+  starts on a form: on tabs, a last **More** tab lists them, and if every
+  screen needs a value, the home screen is that menu. The form shows the
+  spec's description for each value. When the spec has a list that could
+  offer the parameter as a choice but the selection left it out, a hint
+  names the `--operation` to add. A spec with nothing to show stops with
   "nothing to generate".
 - **Columns** come from the row schema: scalars, nested objects
   flattened two levels (`labels.team`), and lists of plain values (shown
@@ -404,8 +407,9 @@ file, a config that doesn't load), `2` a usage error.
 
 ### `tui-builder add`
 
-Writes a source, and a component that shows it, for you. Its one kind so
-far is [`exec`](#tui-builder-add-exec).
+Writes a source, and a component that shows it, for you: from a
+command's output ([`exec`](#tui-builder-add-exec)), or from one HTTP
+request's answer ([`http`](#tui-builder-add-http)).
 
 ### `tui-builder add exec`
 
@@ -605,6 +609,113 @@ tui-builder pods.yaml
 | `--into FILE` | — | Adds the source and component to this config, and prints the result. |
 | `--place WHERE` | by the config's shape | With `--into`: `stack` (the screen's layout), `tab` (a new tab) or `screen` (a new screen, linked from the initial screen's menu if it has one). |
 | `--no-run` | off | Doesn't run the command, for one that's slow or changes something. With no sample to take columns from, the source is shown by an `auto: true` inspector, or by a table or list of the `--columns` given. |
+
+### `tui-builder add http`
+
+```sh
+tui-builder add http [flags] <url>
+tui-builder add http [flags] -- curl [curl flags] <url>
+```
+
+Sends one request, reads the JSON it answers, and prints a complete
+config, as `add exec` does for a command: an http source for the
+request, and a table that shows it (an `auto: true` inspector for a
+single object), on one screen.
+
+```sh
+tui-builder add http -o issues.yaml https://api.github.com/repos/cli/cli/issues
+tui-builder add http -- curl -s -H "Authorization: Bearer $GH_TOKEN" https://api.github.com/user/repos
+```
+
+It shares `add exec`'s shaping and output flags, which mean the same:
+`--root`, `--columns`, `--max-columns`, `--no-style`, `--component`,
+`--name`, `--title`, `--refresh`, `--timeout`, `--follow` /
+`--no-follow`, `--total-path`, `--param`, `--no-inputs`, `--no-run`,
+`--into`, `--place`, `-o` and `--force`. How the rows, columns and
+component are found is described under [`add exec`](#tui-builder-add-exec).
+
+- **The request** is a URL, or a curl command after `--`. curl isn't
+  run: its flags are read, and `add http` sends the request with the
+  http source's own client, so the sample is what the source will get.
+  It prints `requesting: <method> <url>` on stderr first.
+  - Translated: `-X`, `-H`, `-d` / `--data` / `--data-raw` /
+    `--data-binary` (and `@file`), `--data-urlencode`, `--json`, `-u`,
+    `-b` (`name=value`), `-G`, `-A`, `-e`, `--oauth2-bearer`, `--url`
+    and `-m` (the timeout). `-L`, `-s`, `-S`, `-f`, `-v`, `-i`,
+    `--compressed` and `-N` are ignored.
+  - Anything else is a usage error naming the flag: `-F` (an upload),
+    `-k` (certificates are always checked), `-x` (the proxy comes from
+    `HTTPS_PROXY`), and any flag it doesn't know.
+- **`--header 'Name: value'`** (repeatable) and **`--user USER[:PASS]`**
+  add to the request, on top of curl's.
+- **The body:** JSON is written as `json:` (as YAML), a URL-encoded body
+  as `form:`, anything else as `body:`. With `-G`, `-d` goes in the
+  query. `method:` is written when it isn't the default (GET, or POST
+  with a body). A POST is still a source that reads: `add http` writes
+  no actions.
+- **The query** moves into `query:`, except paging parameters, which go
+  to the `window:` or `paginate:` that sends them.
+- **Credentials are never written.** Each becomes `${env.NAME}`,
+  declared `required` in `app.env`, and stderr says what to export:
+  - `Authorization: Bearer …` → `auth: {bearer: …}`; `Basic …` or `-u`
+    → `auth: {basic: …}`; another scheme stays a header, its credential
+    from the environment.
+  - a header named with `key`, `token`, `secret`, `password` or `auth`
+    → `auth: {api_key: {in: header, …}}`;
+  - `?api_key=`, `apikey`, `key`, `token`, `access_token` or
+    `auth_token` in the query → `auth: {api_key: {in: query, …}}`;
+  - a `Cookie` header → `headers: {Cookie: ${env.NAME}}`.
+  NAME is the source's name and `_TOKEN`, `_USER`, `_PASS`, `_API_KEY`
+  or `_COOKIE`, unless a variable already set has that value: then
+  it's that one (`$GH_TOKEN` in a curl line becomes `${env.GH_TOKEN}`).
+  A value written as `${env.X}` (quoted, so the shell leaves it) stays
+  as written. A long header value that isn't recognised is written as it
+  is, with a warning. The comment at the top quotes the command with its
+  credentials replaced by `…`.
+- **`--param NAME=VALUE[:TYPE]`** marks the path segments, query value,
+  header or JSON body value equal to VALUE as `${params.NAME}`, with an
+  input field, as on `add exec`.
+- **Paging** is read from the response, the first that matches:
+  1. **a window:** a total (`total`, `count`, `total_count`… in the body,
+     `X-Total-Count` in the headers, or `--total-path`) and a page or
+     offset parameter with a page-size one in the request. A search
+     parameter there becomes `search_param`; a sort one, `sort_param`
+     with the field it sorted by in `sort_fields`.
+  2. **a Link header** with `rel="next"`: a walk,
+     `next_path: link:next`;
+  3. **a next URL** in the body (`next`, `next_url`, `nextLink`): a walk;
+  4. **a cursor** in the body (`next_cursor`, `next_page_token`…, at the
+     top or one object down): a walk, sending it back in the request's
+     `cursor`, `page_token` or `after` parameter.
+
+  A walk reads up to the source's 20 pages; **`--max-pages N`** writes
+  another cap. **`--window ROLE=PARAM`** names a window's parameters when
+  they aren't the usual names (`--window page=p --window limit=n`): page,
+  offset, limit, search or sort. **`--no-paging`** samples the one page
+  and writes neither.
+- **Streams:** an event stream or NDJSON still open after 3 seconds (or
+  `--follow`) is sampled as `add exec` samples a stream, and written
+  `follow: true`, shown by a keyed table or a logview. A `text/*`
+  answer is `format: text` in a logview.
+- **JSON-RPC and MCP:** a JSON body with `jsonrpc` and `method` is a
+  JSON-RPC call, and gets `error_path: error.message`; a JSON-RPC error
+  stops the sample. An MCP `tools/call` is named after its tool, and its
+  rows are found in the result's `structuredContent`, or in the JSON the
+  tool returns as text (`root: result.content.0.text.items`); a tool
+  that answers in plain text gets an inspector. A result with `isError`
+  stops the sample. An `Mcp-Session-Id` header is written as it is, with
+  a warning, since a session expires.
+- **A non-2xx answer** stops with its status and the first line of its
+  body, and nothing goes to stdout; a 401 or 403 says to pass a
+  credential.
+- **`--no-run`** sends nothing, and writes the source with an auto
+  inspector (or a table of `--columns`).
+- **`--into`** adds to a config as `add exec --into` does, and declares
+  the new env vars in its `app.env`. When a preset there has an http
+  url the request starts with (`${env.X}` read from its `app.env`
+  default), the source `extends:` it and writes only the rest of the
+  path; when the preset's auth is the same kind as the request's, the
+  source uses it and declares nothing new.
 
 ### `tui-builder version`
 

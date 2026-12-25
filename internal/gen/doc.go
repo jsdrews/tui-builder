@@ -262,7 +262,7 @@ func (p *preset) security(ctx context.Context, s *spec, ops []op, title, pick st
 			keyed(p.node, "auth", auth, comment)
 			continue
 		}
-		p.extra(n, sch, envBase, what)
+		p.extra(p.node, n, sch, envBase, what)
 	}
 	return nil
 }
@@ -335,33 +335,33 @@ func (p *preset) clientCredentials(tokenURL string, scopes []string, env, title 
 }
 
 // extra sends a second scheme of the same requirement as a header or
-// query parameter.
-func (p *preset) extra(name string, sch *openapi3.SecurityScheme, env, title string) {
+// query parameter on target: the preset, a source or an action.
+func (p *preset) extra(target *yaml.Node, name string, sch *openapi3.SecurityScheme, env, title string) {
 	switch {
 	case sch.Type == "apiKey" && sch.In == "query":
 		p.secret(env+"_API_KEY", described(sch, "API key for "+title+"."))
-		m := get(p.node, "query")
+		m := get(target, "query")
 		if m == nil {
 			m = flow(mapping())
-			add(p.node, "query", m)
+			add(target, "query", m)
 		}
 		add(m, sch.Name, str("${env."+env+"_API_KEY}"))
 	case sch.Type == "apiKey" && sch.In == "header":
 		p.secret(env+"_API_KEY", described(sch, "API key for "+title+"."))
-		p.header(sch.Name, "${env."+env+"_API_KEY}")
+		addHeader(target, sch.Name, "${env."+env+"_API_KEY}")
 	case sch.Type == "http" && strings.EqualFold(sch.Scheme, "bearer"):
 		p.secret(env+"_TOKEN", described(sch, "Bearer token for "+title+"."))
-		p.header("Authorization", "Bearer ${env."+env+"_TOKEN}")
+		addHeader(target, "Authorization", "Bearer ${env."+env+"_TOKEN}")
 	default:
 		p.warnings = append(p.warnings, fmt.Sprintf("the scheme %q is required alongside another, and gen can only send API keys and bearer tokens that way", name))
 	}
 }
 
-func (p *preset) header(name, value string) {
-	m := get(p.node, "headers")
+func addHeader(target *yaml.Node, name, value string) {
+	m := get(target, "headers")
 	if m == nil {
 		m = flow(mapping())
-		add(p.node, "headers", m)
+		add(target, "headers", m)
 	}
 	add(m, name, str(value))
 }
@@ -442,8 +442,10 @@ func wantsRetry(ops []op) bool {
 
 // opAuth is how an operation's own security differs from the preset's:
 // unset when it has none, a block of its own when another scheme.
-// comment is set, with no auth, for a scheme that can't be sent.
-func (p *preset) opAuth(ctx context.Context, s *spec, o op, title string) (unset bool, auth *yaml.Node, comment string, err error) {
+// comment is set, with no auth, for a scheme that can't be sent. The
+// other schemes of a requirement that needs several at once go on
+// target (the source or action) as headers or query parameters.
+func (p *preset) opAuth(ctx context.Context, s *spec, o op, title string, target *yaml.Node) (unset bool, auth *yaml.Node, comment string, err error) {
 	if o.op.Security == nil {
 		return false, nil, "", nil
 	}
@@ -451,16 +453,52 @@ func (p *preset) opAuth(ctx context.Context, s *spec, o op, title string) (unset
 	if len(reqs) == 0 || (len(reqs) == 1 && len(reqs[0]) == 0) {
 		return p.auth != nil, nil, "", nil
 	}
+	// The preset's own requirement, or one that adds to its scheme.
+	req, inherit := reqs[0], false
 	for _, r := range reqs {
-		if _, ok := r[p.scheme]; ok && p.scheme != "" {
+		if sameSchemes(r, p.requirement) {
 			return false, nil, "", nil
 		}
+		if _, ok := r[p.scheme]; ok && p.scheme != "" && !inherit {
+			req, inherit = r, true
+		}
 	}
-	names := sortedKeys(reqs[0])
-	sch := s.doc.Components.SecuritySchemes[names[0]]
-	if sch == nil || sch.Value == nil {
-		return false, nil, "", fmt.Errorf("%s: security names the scheme %q, which isn't defined", o, names[0])
+	names := sortedKeys(req)
+	schemes := map[string]*openapi3.SecurityScheme{}
+	for _, n := range names {
+		sch := s.doc.Components.SecuritySchemes[n]
+		if sch == nil || sch.Value == nil {
+			return false, nil, "", fmt.Errorf("%s: security names the scheme %q, which isn't defined", o, n)
+		}
+		schemes[n] = sch.Value
 	}
-	auth, comment, err = p.authFor(ctx, s, names[0], sch.Value, reqs[0][names[0]], p.env+"_"+envName(snake(names[0])), title, o.String())
-	return false, auth, comment, err
+	first := names[0]
+	if inherit {
+		first = p.scheme
+	} else {
+		auth, comment, err = p.authFor(ctx, s, first, schemes[first], req[first], p.env+"_"+envName(snake(first)), title, o.String())
+		if err != nil {
+			return false, nil, "", err
+		}
+	}
+	for _, n := range names {
+		if _, sent := p.requirement[n]; n == first || inherit && sent {
+			continue
+		}
+		p.extra(target, n, schemes[n], p.env+"_"+envName(snake(n)), title+" ("+n+")")
+	}
+	return false, auth, comment, nil
+}
+
+// sameSchemes is true when two requirements name the same schemes.
+func sameSchemes(a, b openapi3.SecurityRequirement) bool {
+	if len(a) != len(b) || len(a) == 0 {
+		return false
+	}
+	for n := range a {
+		if _, ok := b[n]; !ok {
+			return false
+		}
+	}
+	return true
 }

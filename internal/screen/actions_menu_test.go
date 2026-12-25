@@ -110,6 +110,7 @@ func TestActionScopedToAnotherPaneIsDisabledNotHidden(t *testing.T) {
 
 	// Move focus to its pane and it becomes available.
 	m.cycleFocus(+1)
+	build.ApplyData(m.tree.All()[1], []any{map[string]any{"name": "web"}}, theme.New(palette.Nord()))
 	a, _ = find(m.Actions(), "describe")
 	if a.Disabled != "" {
 		t.Errorf("should be enabled once nodes has focus, got %q", a.Disabled)

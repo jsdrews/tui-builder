@@ -701,3 +701,10 @@ from `login`, `name`, `slug`, `username` or `key` before `id`. A startup
 prompt that a deselected list could replace gets a hint naming the
 `--operation`, and a spec with no security scheme warns that requests
 go out anonymous unless the overrides add `data.presets.<name>.auth`.
+
+**Since:** `gen` no longer writes `app.prompts` for parameters. A required
+query parameter, or an orphan list's path parameter, is a required source
+parameter, and tui-builder asks for it in a form when that screen opens.
+These screens open from a menu: a **More** tab, or the home menu. The
+`app.prompts` sections above are superseded; `--prompt-server` still uses
+one, since it's asked for by name.

@@ -24,7 +24,8 @@ data:
       #     required: false             # The source can't run until a caller supplies a value. (not
       #                                 # with `default`)
       #     default: ""                 # Used when no caller supplies one. (not with `required`)
-      #     description: ""             # One-line summary, shown by `wrangl --describe`.
+      #     description: ""             # One-line summary, shown by `wrangl --describe` and under
+      #                                 # the field in a form.
       #     segment: false              # The value is one URL path segment: in a `url:` path it's
       #                                 # fully escaped, `/` included (`a/b` → `a%2Fb`).
       # root: ""                        # Dot-path selecting the iterable inside the response, e.g.

@@ -1354,7 +1354,7 @@ func applySortFields(name string, comp *Component, w *WindowConfig) error {
 		}
 		match := field != "" && listed[field]
 		switch {
-		case col.Sortable == nil && match:
+		case match && (col.Sortable == nil || *col.Sortable):
 			on := true
 			col.Sortable = &on
 			if !mapped && w.SortParam != "" {

@@ -54,7 +54,8 @@ data:
       #     required: false             # The source can't run until a caller supplies a value. (not
       #                                 # with `default`)
       #     default: ""                 # Used when no caller supplies one. (not with `required`)
-      #     description: ""             # One-line summary, shown by `wrangl --describe`.
+      #     description: ""             # One-line summary, shown by `wrangl --describe` and under
+      #                                 # the field in a form.
       #     segment: false              # The value is one URL path segment: in a `url:` path it's
       #                                 # fully escaped, `/` included (`a/b` → `a%2Fb`).
       # format: json                    # `json` parses the response; `text` keeps it as a raw
@@ -111,7 +112,7 @@ data:
       #                                 # of an error, e.g. `[404]` for a lookup. (not a 2xx)
       # error_path: ""                  # Where an error's message is.
       # follow: false                   # Streams: holds the response open and emits one event per
-      #                                 # line (kube `?follow=true`, SSE, NDJSON feeds). (not with
+      #                                 # line (kube `?follow=true`, NDJSON feeds). (not with
       #                                 # `paginate`, `window`)
       # paginate:                       # Walks every page up front into one list. (json; not with
       #                                 # `follow`, `window`)

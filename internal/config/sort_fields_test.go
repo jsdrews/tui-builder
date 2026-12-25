@@ -35,6 +35,21 @@ func TestSortFieldsMakeMatchedColumnsSortable(t *testing.T) {
 	}
 }
 
+// `sortable: true` on a listed column changes nothing: it still sends
+// the field.
+func TestSortFieldsExplicitTrueSendsTheField(t *testing.T) {
+	c := sortFieldsConfig("title")
+	on := true
+	c.TUI.Components["books"].Columns[0].Sortable = &on
+	if err := c.Validate(); err != nil {
+		t.Fatalf("Validate: %v", err)
+	}
+	title := c.TUI.Components["books"].Columns[0].Title
+	if got := c.Data.Sources["books"].Window.Sorts[title]; got != "title" {
+		t.Errorf("%s should send its listed field, got %q", title, got)
+	}
+}
+
 // A `sorts:` entry is the column's field when it has one, so a nested
 // value can still match.
 func TestSortFieldsMatchThroughSorts(t *testing.T) {

@@ -7,19 +7,21 @@ import (
 
 	"github.com/getkin/kin-openapi/openapi3"
 	"gopkg.in/yaml.v3"
+
+	"github.com/jsdrews/tui-builder/internal/apinames"
 )
 
 // The names paging, sort and search parameters go by.
 var (
-	pageNames   = []string{"page", "page_number", "pageNumber", "p"}
-	sizeNames   = []string{"per_page", "page_size", "pageSize", "limit", "size", "count", "top", "$top"}
-	offsetNames = []string{"offset", "skip", "start", "_start", "$skip"}
-	totalNames  = []string{"total", "count", "total_count", "totalCount", "total_results", "numFound"}
-	sortNames   = []string{"order_by", "ordering", "sort", "sort_by", "orderBy", "sortBy"}
-	searchNames = []string{"q", "query", "search", "filter", "term"}
-	nextNames   = []string{"next", "next_url", "nextLink", "next_link"}
-	cursorNames = []string{"next_cursor", "nextCursor", "next_page_token", "nextPageToken", "cursor"}
-	cursorIn    = []string{"cursor", "page_token", "pageToken", "after"}
+	pageNames   = apinames.Page
+	sizeNames   = apinames.Size
+	offsetNames = apinames.Offset
+	totalNames  = apinames.Total
+	sortNames   = apinames.Sort
+	searchNames = apinames.Search
+	nextNames   = apinames.Next
+	cursorNames = apinames.CursorOut
+	cursorIn    = apinames.CursorIn
 )
 
 // paging is how a list is fetched: a seekable window, a walk of every

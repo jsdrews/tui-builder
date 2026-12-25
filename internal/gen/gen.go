@@ -328,15 +328,6 @@ func document(s *spec, opts Options, p *preset, screens []*built, actions *yaml.
 	if p.prompt != nil {
 		prompts.Content = append(prompts.Content, p.prompt)
 	}
-	seen := map[string]bool{}
-	for _, sc := range screens {
-		for _, pr := range sc.prompts {
-			if k := get(pr, "key").Value; !seen[k] {
-				seen[k] = true
-				prompts.Content = append(prompts.Content, pr)
-			}
-		}
-	}
 	if len(prompts.Content) > 0 {
 		add(app, "prompts", prompts)
 	}
@@ -367,7 +358,9 @@ func document(s *spec, opts Options, p *preset, screens []*built, actions *yaml.
 // navigation lays the screens out. Top-level screens (lists and
 // singletons): one is the app; two to five are tabs on a home screen;
 // six or more are a home menu grouped by tag. Details and sub-lists are
-// screens of their own, reached by a push from their list.
+// screens of their own, reached by a push from their list. A screen that
+// asks for values opens from a menu, never by itself: on tabs, a last
+// tab lists them.
 // order is the overrides' gen.order: operations ("GET /things") first,
 // in that order.
 func navigation(screens []*built, components *yaml.Node, title string, tags openapi3.Tags, layout string, order []string) *yaml.Node {
@@ -396,6 +389,17 @@ func navigation(screens []*built, components *yaml.Node, title string, tags open
 		}
 		return m
 	}
+	item := func(sc *built) *yaml.Node {
+		it := mapping()
+		if sc.group != "" {
+			add(it, "group", str(sc.group))
+		}
+		add(it, "label", str(sc.label))
+		add(it, "screen", str(sc.name))
+		add(it, "description", str(sc.describe))
+		return flow(it)
+	}
+	plain := slices.DeleteFunc(slices.Clone(top), func(sc *built) bool { return sc.asks })
 	asTabs := len(top) >= 2 && len(top) <= 5
 	switch layout {
 	case "tabs":
@@ -403,23 +407,39 @@ func navigation(screens []*built, components *yaml.Node, title string, tags open
 	case "menu":
 		asTabs = false
 	}
+	asTabs = asTabs && len(plain) > 0
 	switch {
 	case len(top) == 0:
 		// Only pushed screens, which nothing can reach: show the first.
 		add(tui, "initial", str(screens[0].name))
-	case len(top) == 1 && layout == "":
+	case len(top) == 1 && layout == "" && !top[0].asks:
 		add(all, top[0].name, own(top[0]))
 		add(tui, "initial", str(top[0].name))
 	case asTabs:
 		tabs := seq()
-		for _, sc := range top {
+		for _, sc := range plain {
 			tab := mapping("label", str(sc.label), "layout", flow(mapping("component", str(sc.name))))
 			if len(sc.bindings) > 0 {
 				add(tab, "actions", seq(sc.bindings...))
 			}
 			tabs.Content = append(tabs.Content, tab)
 		}
+		if len(plain) < len(top) {
+			items := seq()
+			for _, sc := range top {
+				if sc.asks {
+					items.Content = append(items.Content, item(sc))
+				}
+			}
+			add(components, "more_menu", mapping("type", str("menu"), "title", str("More"), "items", items))
+			tabs.Content = append(tabs.Content, mapping("label", str("More"), "layout", flow(mapping("component", str("more_menu")))))
+		}
 		add(all, "home", mapping("title", str(title), "tabs", tabs))
+		for _, sc := range top {
+			if sc.asks {
+				add(all, sc.name, own(sc))
+			}
+		}
 		add(tui, "initial", str("home"))
 	default:
 		items := seq()
@@ -433,22 +453,15 @@ func navigation(screens []*built, components *yaml.Node, title string, tags open
 		}
 		lastGroup := "\x00"
 		for _, sc := range grouped {
-			item := mapping()
-			if sc.group != "" {
-				add(item, "group", str(sc.group))
-			}
-			add(item, "label", str(sc.label))
-			add(item, "screen", str(sc.name))
-			add(item, "description", str(sc.describe))
-			flow(item)
+			it := item(sc)
 			// A tag's description goes above its group's first item.
 			if sc.group != lastGroup {
 				if d := described[sc.group]; d != "" {
-					item.HeadComment = sc.group + ": " + d
+					it.HeadComment = sc.group + ": " + d
 				}
 				lastGroup = sc.group
 			}
-			items.Content = append(items.Content, item)
+			items.Content = append(items.Content, it)
 		}
 		add(components, "home_menu", mapping("type", str("menu"), "title", str(title), "items", items))
 		add(all, "home", mapping("title", str(title), "layout", flow(mapping("component", str("home_menu")))))
@@ -651,7 +664,7 @@ func pickerHints(reads []*read, all []op) []string {
 			if pick == "" {
 				pick = parent.op.String()
 			}
-			out = append(out, fmt.Sprintf("%s asks for {%s} at startup; add --operation %s (%s) to pick it from a list", r.op, r.orphan, pick, parent.op))
+			out = append(out, fmt.Sprintf("%s asks for {%s} when opened; add --operation %s (%s) to pick it from a list", r.op, r.orphan, pick, parent.op))
 		}
 	}
 	return out

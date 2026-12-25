@@ -84,7 +84,7 @@ func TestAddIsListedNow(t *testing.T) {
 	if _, out, _ := run(t, "--help"); !strings.Contains(out, "add ") {
 		t.Errorf("help doesn't list add:\n%s", out)
 	}
-	if code, _, stderr := run(t, "add"); code != exitUsage || !strings.Contains(stderr, "(exec)") {
+	if code, _, stderr := run(t, "add"); code != exitUsage || !strings.Contains(stderr, "(exec, http)") {
 		t.Errorf("add → %d %q", code, stderr)
 	}
 }

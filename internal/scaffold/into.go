@@ -27,6 +27,8 @@ type Spliced struct {
 	Summary string
 	// Notes are things worth knowing about where it went.
 	Notes []string
+	// Exports are res.Exports the edited config still reads.
+	Exports []string
 }
 
 // SpliceInto adds res's source, components and layout to the config in
@@ -49,7 +51,10 @@ func SpliceInto(old []byte, res Result, place, dir string) (Spliced, error) {
 	if err := s.checkNames(); err != nil {
 		return Spliced{}, err
 	}
-	steps := []func() error{s.addSource, s.addComponents, func() error { return s.place(place) }}
+	if pt.http != nil {
+		s.extendPreset()
+	}
+	steps := []func() error{s.addEnv, s.addSource, s.addComponents, func() error { return s.place(place) }}
 	for _, step := range steps {
 		if err := step(); err != nil {
 			return Spliced{}, err
@@ -65,7 +70,13 @@ func SpliceInto(old []byte, res Result, place, dir string) (Spliced, error) {
 	if err := loadsIn(out, dir); err != nil {
 		return Spliced{}, fmt.Errorf("the edited config doesn't load: %w", err)
 	}
-	return Spliced{Old: old, New: out, Summary: s.summary(), Notes: s.notes}, nil
+	var exports []string
+	for _, e := range res.Exports {
+		if slices.ContainsFunc(pt.envs, func(v envVar) bool { return v.name == e }) {
+			exports = append(exports, e)
+		}
+	}
+	return Spliced{Old: old, New: out, Summary: s.summary(), Notes: s.notes, Exports: exports}, nil
 }
 
 // refuseFile turns away files the splice can't edit safely.
@@ -113,6 +124,8 @@ type splicer struct {
 	edited [][]string
 	where  string
 	notes  []string
+	// addedEnv are the app.env entries added.
+	addedEnv []envVar
 }
 
 func (s *splicer) parse() error {
@@ -195,7 +208,7 @@ func (s *splicer) checkNames() error {
 // sources: when the config has none.
 func (s *splicer) addSource() error {
 	entry := mapping(s.parts.name, s.parts.source)
-	entry.Content[0].HeadComment = "Added by `tui-builder add exec -- " + ShellJoin(s.parts.argv) + "`."
+	entry.Content[0].HeadComment = "Added by `tui-builder " + s.parts.origin + "`."
 	data := get(s.root, "data")
 	switch {
 	case data == nil:
@@ -212,6 +225,187 @@ func (s *splicer) addSource() error {
 		return s.appendEntry(data, []string{"data"}, mapping("sources", entry))
 	}
 	return s.appendEntry(get(data, "sources"), []string{"data", "sources"}, entry)
+}
+
+// extendPreset points an http source at a preset of the config whose
+// url the request starts with: the longest, if several do. The source
+// then extends it with the rest of the path, and leaves out auth when
+// the preset has its own.
+func (s *splicer) extendPreset() {
+	pt := s.parts
+	presets := get(s.root, "data", "presets")
+	if presets == nil || presets.Kind != yaml.MappingNode {
+		return
+	}
+	base := pt.http.base
+	best, bestURL := "", ""
+	for i := 0; i+1 < len(presets.Content); i += 2 {
+		name, pre := presets.Content[i].Value, presets.Content[i+1]
+		if t := get(pre, "type"); t != nil && t.Value != "http" {
+			continue
+		}
+		u := get(pre, "url")
+		if u == nil {
+			continue
+		}
+		url := strings.TrimRight(s.resolveEnv(u.Value), "/")
+		if url == "" || !strings.HasPrefix(base, url) {
+			continue
+		}
+		if rest := base[len(url):]; rest != "" && rest[0] != '/' {
+			continue
+		}
+		if len(url) > len(bestURL) {
+			best, bestURL = name, url
+		}
+	}
+	if best == "" {
+		if origin := originOf(base); origin != "" {
+			for i := 0; i+1 < len(presets.Content); i += 2 {
+				if u := get(presets.Content[i+1], "url"); u != nil && originOf(s.resolveEnv(u.Value)) == origin {
+					s.notes = append(s.notes, fmt.Sprintf("preset `%s` is on the same host, but its url isn't a prefix of this one, so the source has its own url", presets.Content[i].Value))
+					break
+				}
+			}
+		}
+		return
+	}
+	src := pt.source
+	rest := base[len(bestURL):]
+	var out []*yaml.Node
+	out = append(out, scalar("extends"), scalar(best))
+	if rest != "" {
+		out = append(out, scalar("url"), scalar(rest))
+	}
+	presetAuth := sameAuth(get(presets, best, "auth"), get(src, "auth"))
+	for i := 0; i+1 < len(src.Content); i += 2 {
+		switch k := src.Content[i].Value; {
+		case k == "type", k == "url":
+		case k == "auth" && presetAuth:
+			// The preset authenticates; its credential, not a new one.
+			used := envRefs(src.Content[i+1])
+			pt.envs = slices.DeleteFunc(pt.envs, func(e envVar) bool { return used[e.name] })
+		default:
+			out = append(out, src.Content[i], src.Content[i+1])
+		}
+	}
+	src.Content = out
+	msg := fmt.Sprintf("extends preset `%s`", best)
+	if presetAuth {
+		msg += ", using its auth"
+	}
+	s.notes = append(s.notes, msg)
+}
+
+// sameAuth is whether two auth: blocks send the same kind of credential
+// the same way: both bearer, both basic, or api keys of one name in one
+// place.
+func sameAuth(a, b *yaml.Node) bool {
+	if a == nil || b == nil || len(a.Content) < 2 || len(b.Content) < 2 {
+		return false
+	}
+	ka, kb := a.Content[0].Value, b.Content[0].Value
+	if ka != kb {
+		return false
+	}
+	if ka == "api_key" {
+		for _, f := range []string{"in", "name"} {
+			x, y := get(a.Content[1], f), get(b.Content[1], f)
+			if x == nil || y == nil || !strings.EqualFold(x.Value, y.Value) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// resolveEnv fills ${env.X} in a preset's url from app.env defaults, or
+// the environment.
+func (s *splicer) resolveEnv(v string) string {
+	return envRef.ReplaceAllStringFunc(v, func(m string) string {
+		name := envRef.FindStringSubmatch(m)[1]
+		if env := get(s.root, "app", "env"); env != nil {
+			for _, e := range env.Content {
+				if n := get(e, "name"); n != nil && n.Value == name {
+					if d := get(e, "default"); d != nil {
+						return d.Value
+					}
+				}
+			}
+		}
+		return os.Getenv(name)
+	})
+}
+
+func originOf(u string) string {
+	i := strings.Index(u, "://")
+	if i < 0 {
+		return ""
+	}
+	if j := strings.Index(u[i+3:], "/"); j >= 0 {
+		return u[:i+3+j]
+	}
+	return u
+}
+
+// envRefs are the env vars a node's scalars name.
+func envRefs(n *yaml.Node) map[string]bool {
+	out := map[string]bool{}
+	var walk func(*yaml.Node)
+	walk = func(n *yaml.Node) {
+		if n.Kind == yaml.ScalarNode {
+			for _, m := range envRef.FindAllStringSubmatch(n.Value, -1) {
+				out[m[1]] = true
+			}
+		}
+		for _, c := range n.Content {
+			walk(c)
+		}
+	}
+	walk(n)
+	return out
+}
+
+// addEnv declares the env vars the new source reads in app.env, those
+// the config doesn't declare already.
+func (s *splicer) addEnv() error {
+	have := map[string]bool{}
+	env := get(s.root, "app", "env")
+	if env != nil {
+		for _, e := range env.Content {
+			if n := get(e, "name"); n != nil {
+				have[n.Value] = true
+			}
+		}
+	}
+	var add []envVar
+	for _, e := range s.parts.envs {
+		if !have[e.name] {
+			add = append(add, e)
+		}
+	}
+	s.addedEnv = add
+	if len(add) == 0 {
+		return nil
+	}
+	nodes := envNodes(add)
+	app := get(s.root, "app")
+	switch {
+	case app == nil:
+		return errors.New("the config has no app: block to declare the source's env vars in")
+	case env == nil:
+		return s.appendEntry(app, []string{"app"}, mapping("env", nodes))
+	}
+	for _, n := range nodes.Content {
+		if err := s.appendItem(env, n); err != nil {
+			return err
+		}
+		if err := s.parse(); err != nil {
+			return err
+		}
+		env = get(s.root, "app", "env")
+	}
+	return nil
 }
 
 // addComponents adds the component and any input fields under
@@ -605,6 +799,19 @@ func verify(oldB, newB []byte, s *splicer) error {
 			return fmt.Errorf("component %s isn't in the result", name)
 		}
 		del(newV, "tui", "components", name)
+	}
+	if len(s.addedEnv) > 0 {
+		newEnv, _ := dig(newV, "app", "env").([]any)
+		oldEnv, _ := dig(oldV, "app", "env").([]any)
+		if len(newEnv) != len(oldEnv)+len(s.addedEnv) || !reflect.DeepEqual(newEnv[:len(oldEnv)], oldEnv) {
+			return errors.New("app.env isn't the old entries plus the new ones")
+		}
+		app, _ := newV["app"].(map[string]any)
+		if oldEnv == nil {
+			delete(app, "env")
+		} else {
+			app["env"] = oldEnv
+		}
 	}
 	for _, p := range s.edited {
 		del(newV, p...)

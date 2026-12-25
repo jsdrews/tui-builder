@@ -58,6 +58,8 @@ type Result struct {
 	// console entry. Comes from the action's message: / error_message:
 	// when set, otherwise a per-kind default.
 	Summary string
+	// Declared is whether Summary came from message: / error_message:.
+	Declared bool
 }
 
 // Resolved is a fully-substituted action, ready to run. Exec actions
@@ -260,6 +262,7 @@ func (r *Resolved) Finish(code int, output string) Result {
 	}
 	if tmpl != "" {
 		res.Summary = substitute(tmpl, r.messageVals(code, output))
+		res.Declared = true
 		return res
 	}
 	// A claiming action says what the reply means: an `until: status`

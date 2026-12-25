@@ -1,9 +1,12 @@
 package build
 
 import (
+	"cmp"
 	"fmt"
+	"maps"
 	"os"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -88,6 +91,7 @@ func SubstituteScreen(s *cfg.Screen, components map[string]*cfg.Component, sourc
 	// e.g. pushing to "pods" with bind {namespace: ...} would error
 	// on `pod_detail` needing a `name` it can't see.
 	used := usedSources(&s.Layout, components)
+	out.Actions = bindScreenParams(s.Actions, params)
 	out2 := map[string]*cfg.Source{}
 	for name, src := range sources {
 		cloned := cloneSource(src, sel)
@@ -99,6 +103,61 @@ func SubstituteScreen(s *cfg.Screen, components map[string]*cfg.Component, sourc
 		out2[name] = cloned
 	}
 	return &out, comps, out2, nil
+}
+
+// bindScreenParams fills ${params.NAME} in a screen's bind: templates, so
+// an action on a screen opened with a value can act on that value.
+func bindScreenParams(actions []cfg.ActionBinding, params map[string]string) []cfg.ActionBinding {
+	if len(params) == 0 {
+		return actions
+	}
+	out := slices.Clone(actions)
+	for i := range out {
+		bind := maps.Clone(out[i].Bind)
+		for k, tmpl := range bind {
+			for name, v := range params {
+				tmpl = strings.ReplaceAll(tmpl, "${params."+name+"}", v)
+			}
+			bind[k] = tmpl
+		}
+		out[i].Bind = bind
+	}
+	return out
+}
+
+// Unfilled is a required parameter of a screen's sources that has no
+// value yet.
+type Unfilled struct {
+	Name string
+	cfg.Parameter
+}
+
+// UnfilledParams lists the required parameters of s's sources that params
+// doesn't fill, in form order: Order, then name.
+func UnfilledParams(s *cfg.Screen, components map[string]*cfg.Component, sources map[string]*cfg.Source, params map[string]string) []Unfilled {
+	used := usedSources(&s.Layout, components)
+	for i := range s.Tabs {
+		maps.Copy(used, usedSources(&s.Tabs[i].Layout, components))
+	}
+	seen := map[string]bool{}
+	var out []Unfilled
+	for name := range used {
+		src := sources[name]
+		if src == nil || !src.IsLeaf() {
+			continue
+		}
+		for pname, p := range src.Parameters {
+			if _, ok := params[pname]; ok || seen[pname] || p == nil || !p.Required {
+				continue
+			}
+			seen[pname] = true
+			out = append(out, Unfilled{pname, *p})
+		}
+	}
+	slices.SortFunc(out, func(a, b Unfilled) int {
+		return cmp.Or(cmp.Compare(a.Order, b.Order), cmp.Compare(a.Name, b.Name))
+	})
+	return out
 }
 
 // cloneSource returns a deep copy of src with ${selection*} tokens

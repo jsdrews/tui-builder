@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/charmbracelet/bubbles/key"
 	tea "github.com/charmbracelet/bubbletea"
@@ -171,6 +172,10 @@ func (m *Model) menuAction(b cfg.ActionBinding, def *cfg.Action, cur *build.Comp
 	}
 
 	sels := m.selectionsFor(b, cur)
+	if needsRow(b, sels) {
+		a.Disabled = noRowSelected
+		return a
+	}
 	sel := build.Selection{}
 	if len(sels) > 0 {
 		sel = sels[0]
@@ -259,7 +264,8 @@ func (m *Model) menuAction(b cfg.ActionBinding, def *cfg.Action, cur *build.Comp
 		}
 		return a
 	}
-	a.Run = runFunc(resolved)
+	target, _ := m.selectionTarget(cur)
+	a.Run = runFunc(resolved, m.recorder(taction.RunKey(a, target)))
 	return a
 }
 
@@ -288,11 +294,15 @@ type actionPickedMsg struct{ binding cfg.ActionBinding }
 // arriving, and to a buffer, because `success:` expressions and
 // ${body.*} in message: read the whole thing after the fact. Streaming
 // without capturing would cost the verdict; capturing without streaming
-// would cost the live view.
-func runFunc(r *action.Resolved) taction.Func {
+// would cost the live view. say gets a result whose action declared its
+// message:, since the shell's receipt can't know it before the run.
+func runFunc(r *action.Resolved, say func(action.Result)) taction.Func {
 	return func(ctx context.Context, out io.Writer) error {
 		if r.Kind == "http" {
 			res := r.Do(ctx)
+			if res.Declared {
+				say(res)
+			}
 			if body := strings.TrimSpace(res.Output); body != "" {
 				fmt.Fprintln(out, body)
 			}
@@ -311,6 +321,9 @@ func runFunc(r *action.Resolved) taction.Func {
 		cmd.Stderr = cmd.Stdout
 		err := cmd.Run()
 		res := r.Finish(exitCode(err), buf.String())
+		if res.Declared {
+			say(res)
+		}
 		if !res.OK {
 			fmt.Fprintln(out, res.Summary)
 			return errors.New(res.Summary)
@@ -320,6 +333,51 @@ func runFunc(r *action.Resolved) taction.Func {
 		}
 		return nil
 	}
+}
+
+// runResults carries a result from a run's goroutine to the runner.Captured
+// that follows it, by run tag.
+type runResults struct {
+	mu   sync.Mutex
+	byID map[string]action.Result
+}
+
+func (r *runResults) put(tag string, res action.Result) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.byID == nil {
+		r.byID = map[string]action.Result{}
+	}
+	r.byID[tag] = res
+}
+
+func (r *runResults) take(tag string) (action.Result, bool) {
+	if r == nil {
+		return action.Result{}, false
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	res, ok := r.byID[tag]
+	delete(r.byID, tag)
+	return res, ok
+}
+
+// recorder is the say a run tagged tag hands its result to.
+func (m *Model) recorder(tag string) func(action.Result) {
+	if m.results == nil {
+		m.results = &runResults{}
+	}
+	results := m.results
+	return func(res action.Result) { results.put(tag, res) }
+}
+
+// reportSummary posts a run's summary. Unlike reportResult it leaves the
+// body out, which the run already streamed into the console.
+func reportSummary(res action.Result) tea.Cmd {
+	if res.OK {
+		return app.Info(res.Summary)
+	}
+	return app.Error(res.Summary)
 }
 
 // selectionsFor lists the rows a binding will act on: every marked row
@@ -336,10 +394,29 @@ func (m *Model) selectionsFor(b cfg.ActionBinding, cur *build.Component) []build
 	if sels := build.MarkedSelections(cur); len(sels) > 0 {
 		return sels
 	}
-	if s := selectionFrom(cur); s.String != "" {
+	// Cells, because a row's first cell can be blank.
+	if s := selectionFrom(cur); s.String != "" || len(s.Cells) > 0 {
 		return []build.Selection{s}
 	}
 	return nil
+}
+
+// noRowSelected is why an action that reads the row can't run.
+const noRowSelected = "no row selected"
+
+// needsRow reports whether a binding reads ${selection.*} with no row to
+// read it from, as on an empty table. Run anyway, the token would reach
+// the request as written.
+func needsRow(b cfg.ActionBinding, sels []build.Selection) bool {
+	if len(sels) > 0 {
+		return false
+	}
+	for _, tmpl := range b.Bind {
+		if strings.Contains(tmpl, "${selection") {
+			return true
+		}
+	}
+	return false
 }
 
 // fanOut turns one pick into N tracked runs, one per marked row.
@@ -374,7 +451,7 @@ func (m *Model) fanOut(b cfg.ActionBinding, def *cfg.Action, a taction.Action, s
 			Label:  a.Label,
 			Detail: a.Label + " · " + target,
 			Tag:    taction.RunKey(a, target),
-			Run:    runFunc(resolved),
+			Run:    runFunc(resolved, m.recorder(taction.RunKey(a, target))),
 		}))
 	}
 	return tea.Batch(cmds...)

@@ -3,9 +3,7 @@ package scaffold
 import (
 	"bytes"
 	"fmt"
-	"io"
 	"os"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -16,7 +14,6 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/jsdrews/tui-builder/internal/columns"
-	"github.com/jsdrews/tui-builder/internal/config"
 )
 
 // ExecOptions is what `tui-builder add exec` was asked for.
@@ -68,6 +65,9 @@ type Result struct {
 	Summary []string
 	// Warnings are flags the sample didn't bear out, short of an error.
 	Warnings []string
+	// Exports are the env vars the config reads that were named for it,
+	// and need setting before it runs.
+	Exports []string
 }
 
 // plan is what's been decided about the config being written.
@@ -86,6 +86,13 @@ type plan struct {
 	// window is the source's window: block, when it has one.
 	window   *yaml.Node
 	unsorted bool // columns can't sort: a window that doesn't pass one
+	// http is set for add http: the source is its request.
+	http     *httpPlan
+	paginate *yaml.Node
+	// origin is the command that wrote the config, for its comment:
+	// "add exec -- …" or "add http …".
+	origin string
+	envs   []envVar
 }
 
 func (p *plan) note(what, value string, fromFlag string) {
@@ -433,7 +440,10 @@ type parts struct {
 	name   string
 	title  string
 	kind   string
-	argv   []string // the command as given, for the comment
+	origin string // the command that wrote it, for the comment
+	envs   []envVar
+	// preset is the --into preset an http source may extend.
+	http   *httpPlan
 	source *yaml.Node
 	// components are name, node pairs: the component, then any input
 	// fields.
@@ -448,15 +458,19 @@ func (p *plan) finish() (Result, error) {
 	if appTitle == "" {
 		appTitle = titleCase(p.name)
 	}
+	app := mapping("title", scalar(appTitle), "surface", scalar("filled"))
+	if len(pt.envs) > 0 {
+		add(app, "env", envNodes(pt.envs))
+	}
 	doc := mapping(
-		"app", mapping("title", scalar(appTitle), "surface", scalar("filled")),
+		"app", app,
 		"data", mapping("sources", mapping(pt.name, pt.source)),
 		"tui", mapping(
 			"components", pt.components,
 			"screen", mapping("layout", pt.layout),
 		),
 	)
-	doc.HeadComment = "Written by `tui-builder add exec -- " + ShellJoin(p.opts.Argv) + "`."
+	doc.HeadComment = "Written by `tui-builder " + pt.origin + "`."
 	var buf bytes.Buffer
 	enc := yaml.NewEncoder(&buf)
 	enc.SetIndent(2)
@@ -468,7 +482,7 @@ func (p *plan) finish() (Result, error) {
 	}
 	b := expandMoreColumns(buf.Bytes(), p.more)
 	if err := checkLoads(b); err != nil {
-		return Result{}, fmt.Errorf("the config written doesn't load, which is a bug in add exec: %w", err)
+		return Result{}, fmt.Errorf("the config written doesn't load, which is a bug in tui-builder %s: %w", strings.Fields(pt.origin)[0]+" "+strings.Fields(pt.origin)[1], err)
 	}
 	p.res.Config = b
 	p.res.parts = pt
@@ -477,7 +491,15 @@ func (p *plan) finish() (Result, error) {
 
 // parts builds the source, the components and the layout.
 func (p *plan) parts() *parts {
-	src := mapping("type", scalar("exec"), "command", flowSeq(p.argv))
+	if p.origin == "" {
+		p.origin = "add exec -- " + ShellJoin(p.opts.Argv)
+	}
+	var src *yaml.Node
+	if p.http != nil {
+		src = p.http.source()
+	} else {
+		src = mapping("type", scalar("exec"), "command", flowSeq(p.argv))
+	}
 	if len(p.opts.Params) > 0 {
 		params := &yaml.Node{Kind: yaml.MappingNode}
 		for _, pa := range p.opts.Params {
@@ -499,6 +521,9 @@ func (p *plan) parts() *parts {
 	}
 	if p.window != nil {
 		add(src, "window", p.window)
+	}
+	if p.paginate != nil {
+		add(src, "paginate", p.paginate)
 	}
 	if p.text {
 		add(src, "format", scalar("text"))
@@ -544,7 +569,7 @@ func (p *plan) parts() *parts {
 	}
 
 	return &parts{
-		name: p.name, title: p.title(), kind: p.kind, argv: p.opts.Argv,
+		name: p.name, title: p.title(), kind: p.kind, origin: p.origin, envs: p.envs, http: p.http,
 		source: src, components: comps, layout: layout, more: p.more,
 	}
 }
@@ -581,19 +606,24 @@ func expandMoreColumns(b []byte, more []string) []byte {
 	return []byte(strings.Join(lines, "\n"))
 }
 
-// checkLoads runs config.Load on b, from a temporary file.
+// checkLoads runs config.Load on b, from a temporary file, standing in
+// for required env vars that aren't set.
 func checkLoads(b []byte) error {
 	dir, err := os.MkdirTemp("", "tui-builder-add-")
 	if err != nil {
 		return err
 	}
 	defer os.RemoveAll(dir)
-	path := filepath.Join(dir, "config.yaml")
-	if err := os.WriteFile(path, b, 0o644); err != nil {
-		return err
+	return loadsIn(b, dir)
+}
+
+// envNodes writes app.env entries for the credentials a source reads.
+func envNodes(envs []envVar) *yaml.Node {
+	seq := &yaml.Node{Kind: yaml.SequenceNode}
+	for _, e := range envs {
+		seq.Content = append(seq.Content, mapping("name", scalar(e.name), "required", yes(), "description", scalar(e.description)))
 	}
-	_, err = config.LoadTo(path, io.Discard)
-	return err
+	return seq
 }
 
 // scalar is a string value, quoted when it would read as anything else.

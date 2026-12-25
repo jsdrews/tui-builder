@@ -512,10 +512,29 @@ func (s *httpSource) subscribe(ctx context.Context) (<-chan Event, error) {
 		// Cap the buffer so a malformed stream can't grow it without
 		// limit.
 		sc.Buffer(make([]byte, 64*1024), 1024*1024)
-		for sc.Scan() {
+		emit := func(line string) bool {
 			select {
-			case ch <- Event{Line: sc.Text()}:
+			case ch <- Event{Line: line}:
+				return true
 			case <-ctx.Done():
+				return false
+			}
+		}
+		var sse *sseEvent
+		if isEventStream(resp.Header.Get("Content-Type")) {
+			sse = &sseEvent{}
+		}
+		for sc.Scan() {
+			line, ok := sc.Text(), true
+			if sse != nil {
+				line, ok = sse.add(line)
+			}
+			if ok && !emit(line) {
+				return
+			}
+		}
+		if sse != nil {
+			if line, ok := sse.flush(); ok && !emit(line) {
 				return
 			}
 		}
@@ -530,6 +549,40 @@ func (s *httpSource) subscribe(ctx context.Context) (<-chan Event, error) {
 		}
 	}()
 	return ch, nil
+}
+
+// isEventStream reports whether a Content-Type is Server-Sent Events.
+func isEventStream(contentType string) bool {
+	media, _, _ := strings.Cut(contentType, ";")
+	return strings.EqualFold(strings.TrimSpace(media), "text/event-stream")
+}
+
+// sseEvent collects one Server-Sent Event's data: lines. The other
+// fields (event:, id:, retry:) and comments carry nothing to show.
+type sseEvent struct{ data []string }
+
+// add takes one line of the stream. A blank line ends the event, which
+// comes back with its data: lines joined, as the spec has it.
+func (e *sseEvent) add(line string) (string, bool) {
+	if line == "" {
+		return e.flush()
+	}
+	if line == "data" {
+		e.data = append(e.data, "")
+	} else if v, ok := strings.CutPrefix(line, "data:"); ok {
+		e.data = append(e.data, strings.TrimPrefix(v, " "))
+	}
+	return "", false
+}
+
+// flush returns the event collected so far, if there is one.
+func (e *sseEvent) flush() (string, bool) {
+	if len(e.data) == 0 {
+		return "", false
+	}
+	line := strings.Join(e.data, "\n")
+	e.data = nil
+	return line, true
 }
 
 // do builds a request against s.url, applies headers, and dispatches

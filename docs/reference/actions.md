@@ -206,9 +206,9 @@ so every input is fillable one way or another.
 | Field | Type | Default | Valid on/with | What it does |
 |---|---|---|---|---|
 | `type` | string | `string` | — | The data type: `string`, `int`, `bool` or `duration`. It also picks the form widget: `bool` is a yes/no toggle, anything else a text input, unless `options:` makes it a select. |
-| `required` | bool | `false` | not with `default` | Must have a value before the action runs. On a select, the form starts with nothing highlighted, so the answer is picked on purpose. |
+| `required` | bool | `false` | not with `default` | Must have a value before the action runs. On a select, nothing is highlighted until the field is reached, so an answer is never submitted unseen. |
 | `default` | string | — | not with `required` | The value when nothing else supplies one, and the form field's starting value. For `bool`, `"true"` / `"false"`; with `options:`, one of the options. |
-| `description` | string | — | — | Shown by `wrangl --list-actions`. |
+| `description` | string | — | — | Shown under the field in the form, and by `wrangl --list-actions`. |
 | `segment` | bool | `false` | http | The value is one URL path segment: in the `url:` path it's fully escaped, `/` included. An OpenAPI `in: path` parameter. |
 | `label` | string | the input name | — | The form field's caption. |
 | `placeholder` | string | — | text inputs | Hint inside an empty text input. |
@@ -247,10 +247,14 @@ map at load, so the two forms behave identically.
 | `label` | string | action name; a push: `open <screen>` | — | The action's name in the menu and help. |
 | `group` | string | `read` for a push or an http `GET` / `HEAD`; `write` for any other http method; none for exec | — | The heading the binding sits under in the action menu. Headings appear only when a screen's menu has two or more groups; bindings with no group go last, under `other`. `tab` / `shift+tab` jump between groups in the menu. |
 | `from` | string | — | see validation | The list, table, tree or eventlog whose focused row supplies `${selection.*}` (or whose marked rows a `multi` action runs over). |
-| `bind` | map of template | — | — | Fills the action's `inputs:` (or, on a push, the destination's source `parameters:`) from `${selection.*}` and `${env.*}`. |
+| `bind` | map of template | — | — | Fills the action's `inputs:` (or, on a push, the destination's source `parameters:`) from `${selection.*}`, `${env.*}`, and on a pushed screen the `${params.*}` it opened with. |
 | `confirm` | template or map | — | — | Shows a yes/no dialog before running. Takes `${selection.*}` and `${inputs.*}` (resolved values, after the form). The map form, `{message: …, default: yes}`, starts the dialog on Yes; the default is `no` (Cancel). See [`confirm`](#confirm). |
 | `interactive` | bool | `false` | exec | Hands the terminal to the process (vim, ssh, `kubectl exec`) instead of capturing its output into the console. |
 | `notice` | template | — | `interactive` | Printed once after the TUI suspends, before the process starts. |
+
+A binding whose `bind:` reads `${selection…}` needs a row. With none, as
+on an empty table, it's disabled in the menu and `enter` says `no row
+selected`.
 
 **Validation:**
 
@@ -337,8 +341,11 @@ along. It's navigation, so it has no inputs, output or exclusivity.
 On the destination screen, the focused row of the binding's `from:`
 component is available as `${selection…}` in the screen title and in its
 sources' templated fields. The binding's `bind:` fills the destination's
-sources' `parameters:`; a required parameter with no argument is reported
-when the push happens.
+sources' `parameters:`. A required parameter with no argument is asked
+for in a form titled with the screen's name, using the parameter's form
+fields; `esc` stays where you are. A menu item's `bind:` works the same
+way. On the destination, an action's `bind:` can read those values as
+`${params.NAME}`.
 
 ```yaml
 actions:

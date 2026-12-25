@@ -16,19 +16,6 @@ app:
     - name: EDGES_URL
       default: https://edges.example.com
       description: Base URL for Edges.
-  prompts:
-    - key: EDGES_KIND
-      label: Kind
-      options: [daily, weekly]
-      description: Which report.
-      required: true
-    - key: EDGES_LIMIT
-      label: Limit
-      type: int
-      required: true
-    - key: EDGES_ORG
-      label: Org
-      required: true
 data:
   presets:
     edges:
@@ -41,8 +28,11 @@ data:
     reports:
       extends: edges
       url: /reports
+      parameters:
+        kind: {required: true, label: Kind, options: [daily, weekly], description: Which report.}
+        limit: {required: true, label: Limit, type: int}
       root: data
-      query: {kind: '${env.EDGES_KIND}', limit: '${env.EDGES_LIMIT}'}
+      query: {kind: '${params.kind}', limit: '${params.limit}'}
     report:
       extends: edges
       url: /reports/${params.report_slug}
@@ -50,7 +40,9 @@ data:
         report_slug: {required: true, segment: true}
     org_members:
       extends: edges
-      url: /orgs/${env.EDGES_ORG}/members
+      url: /orgs/${params.org}/members
+      parameters:
+        org: {required: true, label: Org, segment: true}
     tag:
       extends: edges
       url: /tags/${params.tag}
@@ -95,6 +87,12 @@ tui:
       source: tag
       auto: true
       filterable: true
+    more_menu:
+      type: menu
+      title: More
+      items:
+        - {label: Reports, screen: reports, description: GET /reports}
+        - {label: Org members, screen: org_members, description: 'GET /orgs/{org}/members'}
   initial: home
   screens:
     home:
@@ -104,12 +102,16 @@ tui:
           layout: {component: tags}
           actions:
             - {key: enter, action: open_tag, label: Tag, from: tags, bind: {tag: '${selection.Value}'}}
-        - label: Reports
-          layout: {component: reports}
-          actions:
-            - {key: enter, action: open_report, label: Report, from: reports, bind: {report_slug: '${selection.Slug}'}}
-        - label: Org members
-          layout: {component: org_members}
+        - label: More
+          layout: {component: more_menu}
+    reports:
+      title: Reports
+      layout: {component: reports}
+      actions:
+        - {key: enter, action: open_report, label: Report, from: reports, bind: {report_slug: '${selection.Slug}'}}
+    org_members:
+      title: Org members
+      layout: {component: org_members}
     report:
       title: Report ${selection.Title}
       layout: {component: report}

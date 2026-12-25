@@ -388,9 +388,11 @@ type built struct {
 	source   *yaml.Node
 	comp     *yaml.Node
 	bindings []*yaml.Node
-	prompts  []*yaml.Node
-	note     string // about how it's paged
-	walks    bool
+	// asks is set on a screen that needs values no list can give: it
+	// opens from a menu, which asks for them.
+	asks  bool
+	note  string // about how it's paged
+	walks bool
 	// more are a table's ranked columns past the cap, written commented
 	// out; sortable / distinct say how they'd be written.
 	more             []columns.Column
@@ -577,20 +579,24 @@ func buildRead(ctx context.Context, s *spec, p *preset, r *read, title string) (
 	}
 	src := mapping("extends", str(p.name))
 	url := o.path
+	parameters := mapping()
 	if r.param != "" {
 		url = strings.Replace(url, "{"+r.param+"}", "${params."+r.param+"}", 1)
+		add(parameters, r.param, flow(mapping("required", boolean(true), "segment", boolean(true))))
 	}
 	if r.orphan != "" {
-		key := p.env + "_" + envName(snake(r.orphan))
-		url = strings.Replace(url, "{"+r.orphan+"}", "${env."+key+"}", 1)
-		for _, prm := range params(o) {
-			if prm.In == "path" && prm.Name == r.orphan {
-				b.prompts = append(b.prompts, promptFor(key, &openapi3.Parameter{Name: prm.Name, Schema: prm.Schema, Description: prm.Description, Required: true}))
+		name := snake(r.orphan)
+		url = strings.Replace(url, "{"+r.orphan+"}", "${params."+name+"}", 1)
+		prm := &openapi3.Parameter{Name: r.orphan}
+		for _, c := range params(o) {
+			if c.In == "path" && c.Name == r.orphan {
+				prm = c
 			}
 		}
-		if len(b.prompts) == 0 {
-			b.prompts = append(b.prompts, promptFor(key, &openapi3.Parameter{Name: r.orphan, Required: true}))
-		}
+		asked := askedParam(prm)
+		add(asked, "segment", boolean(true))
+		add(parameters, name, asked)
+		b.asks = true
 	}
 	if servers := opServers(o); len(servers) > 0 {
 		base, err := serverURL(s, servers[0])
@@ -600,25 +606,26 @@ func buildRead(ctx context.Context, s *spec, p *preset, r *read, title string) (
 		url = base + url
 	}
 	add(src, "url", str(url))
-	if r.param != "" {
-		add(src, "parameters", mapping(r.param, flow(mapping("required", boolean(true), "segment", boolean(true)))))
-	}
-	if r.root != "" {
-		add(src, "root", str(r.root))
-	}
 	query := flow(mapping())
 	for _, prm := range params(o) {
 		if !prm.Required || prm.In != "query" {
 			continue
 		}
-		key := p.env + "_" + envName(snake(prm.Name))
-		add(query, prm.Name, str("${env."+key+"}"))
-		b.prompts = append(b.prompts, promptFor(key, prm))
+		name := snake(prm.Name)
+		add(query, prm.Name, str("${params."+name+"}"))
+		add(parameters, name, askedParam(prm))
+		b.asks = true
+	}
+	if len(parameters.Content) > 0 {
+		add(src, "parameters", parameters)
+	}
+	if r.root != "" {
+		add(src, "root", str(r.root))
 	}
 	if len(query.Content) > 0 {
 		add(src, "query", query)
 	}
-	unset, auth, comment, err := p.opAuth(ctx, s, o, title)
+	unset, auth, comment, err := p.opAuth(ctx, s, o, title, src)
 	if err != nil {
 		return nil, "", err
 	}
@@ -753,9 +760,9 @@ func markKey(item *openapi3.Schema, fs []field, listSeg string) string {
 	return ""
 }
 
-// promptFor asks for a required query parameter at startup.
-func promptFor(key string, prm *openapi3.Parameter) *yaml.Node {
-	pr := mapping("key", str(key), "label", str(words(prm.Name)))
+// askedParam is a source parameter a form asks for when its screen opens.
+func askedParam(prm *openapi3.Parameter) *yaml.Node {
+	pr := mapping("required", boolean(true), "label", str(words(prm.Name)))
 	if prm.Schema != nil && prm.Schema.Value != nil {
 		sch := unwrapNull(prm.Schema.Value)
 		switch {
@@ -774,10 +781,7 @@ func promptFor(key string, prm *openapi3.Parameter) *yaml.Node {
 	if d := strings.TrimSpace(prm.Description); d != "" {
 		add(pr, "description", str(strings.SplitN(d, "\n", 2)[0]))
 	}
-	if get(pr, "type") == nil || get(pr, "type").Value != "bool" {
-		add(pr, "required", boolean(true))
-	}
-	return pr
+	return flow(pr)
 }
 
 // nameColumn is the title of a table's name-like column, or "".
