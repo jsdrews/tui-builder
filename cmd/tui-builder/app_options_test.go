@@ -113,14 +113,14 @@ func flatten(cmd tea.Cmd) []tea.Msg {
 }
 
 // Same precedence as the palette: env, app.surface, the user's file,
-// then outlined; an unknown name falls through.
+// then filled; an unknown name falls through.
 func TestInitialSurfacePrecedence(t *testing.T) {
 	for _, tc := range []struct{ env, app, user, want string }{
-		{"", "", "", "outlined"},
-		{"", "", "filled", "filled"},
-		{"", "banded", "filled", "banded"},
-		{"elevated", "banded", "filled", "elevated"},
-		{"nope", "banded", "filled", "banded"},
+		{"", "", "", "filled"},
+		{"", "", "outlined", "outlined"},
+		{"", "banded", "outlined", "banded"},
+		{"elevated", "banded", "outlined", "elevated"},
+		{"nope", "banded", "outlined", "banded"},
 	} {
 		if got := initialSurface(tc.env, tc.app, tc.user); got != tc.want {
 			t.Errorf("env=%q app=%q user=%q: got %q, want %q", tc.env, tc.app, tc.user, got, tc.want)

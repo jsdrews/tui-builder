@@ -259,14 +259,14 @@ func TestSurfacesStartFirstWithChrome(t *testing.T) {
 			t.Errorf("%s: slot brackets not applied", s.Name)
 		}
 	}
-	if want := "banded elevated accented outlined filled"; strings.Join(names, " ") != want {
+	if want := "banded elevated accented filled outlined"; strings.Join(names, " ") != want {
 		t.Errorf("order = %v, want %s", names, want)
 	}
-	if b, _ := got[3].Lined(); !sameLines(b, lipgloss.RoundedBorder()) {
+	if b, _ := got[4].Lined(); !sameLines(b, lipgloss.RoundedBorder()) {
 		t.Error("outlined lost app.borders.active when it isn't first")
 	}
-	if Surfaces(a, "")[0].Name != "outlined" {
-		t.Error("no start should begin on outlined")
+	if Surfaces(a, "")[0].Name != "filled" {
+		t.Error("no start should begin on filled")
 	}
 }
 

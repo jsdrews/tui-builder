@@ -5,10 +5,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/charmbracelet/lipgloss"
 	"github.com/jsdrews/tuilib/pkg/palette"
 	"github.com/jsdrews/tuilib/pkg/remote"
 	"github.com/jsdrews/tuilib/pkg/table"
 	"github.com/jsdrews/tuilib/pkg/theme"
+	"github.com/muesli/termenv"
 
 	cfg "github.com/jsdrews/tui-builder/internal/config"
 )
@@ -132,6 +134,10 @@ func TestSortDebounceReachesTableOptions(t *testing.T) {
 // brings back cells as they were rendered, so without a re-render a
 // static or one-shot component would keep the old palette forever.
 func TestColorRulesFollowThemeRebuild(t *testing.T) {
+	// The default surface resolves accents to hex, which only colors
+	// under a profile that has color.
+	defer lipgloss.SetColorProfile(lipgloss.ColorProfile())
+	lipgloss.SetColorProfile(termenv.TrueColor)
 	old, next := theme.New(palette.Nord()), theme.New(palette.Dark())
 	rules := []cfg.ColorRule{{When: "Running", Color: "theme:accent"}}
 	if applyColorRules("Running", rules, old) == applyColorRules("Running", rules, next) {

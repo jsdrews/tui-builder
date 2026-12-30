@@ -50,7 +50,7 @@ actions:
 | `title` | string | — | — | The terminal window's title, set when the app starts. The breadcrumb shows each screen's own `title:`, and this on a first screen that has none. |
 | `version` | string | — | — | Shown on the right of the statusbar. |
 | `theme` | string | first built-in | — | The starting palette. The `TUI_BUILDER_THEME` environment variable overrides it for one run; when neither is set, the `theme:` in your own `$XDG_CONFIG_HOME/tuilib/config.yaml` is used. An unknown name falls through to the next of those, then to the first theme. Names: `dark`, `accent`, `light`, `solarized`, `nord`, `dracula`, `gruvbox`, `catppuccin-mocha`, `catppuccin-latte`, `tokyo-night`, `rose-pine`, `rose-pine-dawn`, `one-dark`, `monokai`, `everforest-dark`, `base16-ocean`, `base16-eighties`, `base16-railscasts`, `base16-tomorrow-night`. |
-| `surface` | string | `outlined` | — | The starting surface: how every pane's edge and body are drawn, independent of the palette. `outlined` (line borders, no fill), `filled` (solid cards), `banded` (a card under a coloured header band), `elevated` (a card with a drop shadow) or `accented` (a bar down the left edge). The `TUI_BUILDER_SURFACE` environment variable overrides it for one run; when neither is set, the `surface:` in your tuilib config file is used. Filled surfaces need 256 colours (and `filled` / `elevated` block glyphs) and fall back toward `outlined` on a terminal without them. |
+| `surface` | string | `filled` | — | The starting surface: how every pane's edge and body are drawn, independent of the palette. `filled` (solid cards), `outlined` (line borders, no fill), `banded` (a card under a coloured header band), `elevated` (a card with a drop shadow) or `accented` (a bar down the left edge). The `TUI_BUILDER_SURFACE` environment variable overrides it for one run; when neither is set, the `surface:` in your tuilib config file is used. Filled surfaces need 256 colours (and `filled` / `elevated` block glyphs) and fall back toward `outlined` on a terminal without them. |
 | `colors` | string | `auto` | — | The colour depth: `auto` detects it from `TERM` and `COLORTERM`; `truecolor`, `256` or `16` forces it. For a terminal that supports more than it says, which is common inside tmux when `COLORTERM` isn't passed through. Forcing more than the terminal can show draws wrong colours. The `TUI_BUILDER_COLORS` environment variable overrides it for one run. It also decides whether `filled`, `banded` and `elevated` surfaces fall back. |
 | `glyphs` | map | — | — | Overrides the single-character marks components draw. See [`app.glyphs`](#appglyphs). |
 | `borders` | map | — | — | Border shapes and how a pane title meets its border. See [`app.borders`](#appborders). |
@@ -67,7 +67,7 @@ actions:
 | `output` | map | — | — | The output console's scrollback cap and export directory. See [`app.output`](#appoutput). |
 | `actions_title` | string | `Actions` | — | The action menu's title. |
 | `action_groups` | list of string | — | — | The order of the action menu's group headings, e.g. `[read, write]`. Groups it doesn't list follow in the order a screen's bindings name them. Each name must be a group some binding falls under (its `group:`, or `read` / `write` by default); a name no binding uses, or one listed twice, is a load error. |
-| `form_spacing` | int | `0` | — | Blank lines between fields in action-input forms and boot prompts. |
+| `form_spacing` | int | `1` | — | Blank lines between fields in action-input forms and boot prompts. |
 | `keys` | map | — | — | Remaps navigation keys in every list, table and tree. See [`app.keys`](#appkeys). |
 | `prompts` | list | — | — | A form shown at boot, before any screen renders. See [`app.prompts`](#appprompts). |
 | `env` | list | — | — | Environment variables the config depends on, checked at load. See [`app.env`](#appenv). |
@@ -186,7 +186,7 @@ A prompt is a `key` plus the same field vocabulary an action input uses
 | `type` | string | `string` | — | The data type: `string`, `int`, `bool` or `duration`. It also picks the widget: `bool` is a yes/no toggle, anything else a text input, unless `options:` makes it a select. |
 | `label` | string | the key | — | The field's caption. |
 | `default` | string | — | not with `required` | The starting value. For `bool`, `"true"` / `"false"`; with `options:`, one of the options. |
-| `required` | bool | `false` | not with `default` | The form won't submit while the field is empty. On a select, nothing starts highlighted, so the answer is picked on purpose. |
+| `required` | bool | `false` | not with `default` | The form won't submit while the field is empty. On a select, nothing is chosen until the user reaches the field, which chooses the first option; the form won't submit before then. |
 | `description` | string | — | — | One-line summary, shown by `wrangl --describe`. |
 | `placeholder` | string | — | text inputs | Hint shown inside an empty text input. |
 | `options` | list of string | — | not with `mask` | Turns the field into a select over these values. |

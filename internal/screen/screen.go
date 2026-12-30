@@ -227,8 +227,7 @@ type Model struct {
 	// Form-modal state. Shown when a fired action has inputs the call
 	// site didn't bind — each becomes a field generated from its own
 	// Parameter. pendingBinding / pendingInputs / pendingSel carry the
-	// action context across the modal so onSubmit can resume the flow;
-	// pendingFields sizes the overlay.
+	// action context across the modal so onSubmit can resume the flow.
 	formModal *form.Model
 	// inspectModal shows an eventlog item's raw data when enter has no
 	// action bound to it. esc closes it.
@@ -243,8 +242,7 @@ type Model struct {
 	pendingSels    []build.Selection
 	// pendingFan is a fan-out held behind the confirm modal: one
 	// dialog gates N runs, not one dialog per row.
-	pendingFan    func() tea.Cmd
-	pendingFields int
+	pendingFan func() tea.Cmd
 
 	// pendingResolved is the action awaiting a confirm answer.
 	pendingResolved *action.Resolved
@@ -605,13 +603,9 @@ func (m *Model) Layout() layout.Node {
 			return layout.Center(r.W*4/5, r.H*4/5, layout.Sized(modal)).Render(r)
 		}))
 	case m.formModal != nil:
-		// Height scales with the field count: 3 rows per field (input
-		// is bordered) + 3 for title + submit button + breathing room.
-		h := 3 + 3*m.pendingFields
-		if h < 9 {
-			h = 9
-		}
-		return layout.ZStack(body, layout.Center(60, h, layout.Sized(m.formModal)))
+		// The form sizes its card to its fields and centres it in the
+		// rect it's given, so it gets the whole screen.
+		return layout.ZStack(body, layout.Sized(m.formModal))
 	}
 	return body
 }
@@ -1477,7 +1471,6 @@ func (m *Model) startAction(b cfg.ActionBinding) (tea.Cmd, bool) {
 		m.pendingInputs = inputs
 		m.pendingSel = sel
 		m.pendingSels = sels
-		m.pendingFields = len(missing)
 		return f.Init(), true
 	}
 	return m.actionAfterInputs(b, def, sel, sels, inputs), true
@@ -1628,7 +1621,6 @@ func (m *Model) clearPendingForm() {
 	m.pendingInputs = nil
 	m.pendingSel = build.Selection{}
 	m.pendingSels = nil
-	m.pendingFields = 0
 }
 
 // resolveBinds turns a binding's bind: templates into concrete input
@@ -1737,6 +1729,7 @@ func (m *Model) newInputForm(title string, def *cfg.Action, names []string) form
 	opts := build.FormOptions(m.th).With(fields)
 	opts.Title = title
 	opts.SubmitText = "Run"
+	opts.Modal = true
 	return form.New(opts)
 }
 
@@ -1770,13 +1763,13 @@ func stringifyFormValues(in map[string]any) map[string]string {
 }
 
 // confirmWrapWidth is the inner text width the confirm message is wrapped
-// to. Paired with confirmChrome it yields a modal that fits within an
-// 80-column terminal (72 + 4 border/padding cols) while word-wrapping
+// to. With the surface's edges and confirmPadding it yields a modal that
+// fits within an 80-column terminal while word-wrapping
 // anything longer instead of clipping it. Kept below the alert's 80% cap
 // so the two modals look consistent on a standard terminal.
 const (
 	confirmWrapWidth = 72
-	confirmChrome    = 4 // border (2) + one padding col each side
+	confirmPadding   = 2 // one blank col each side, inside the edges
 )
 
 // newConfirmModal builds a yes/no confirm dialog using the active theme.
@@ -1802,13 +1795,16 @@ func (m *Model) newConfirmModal(label, message string, startOnYes bool) confirm.
 		}
 	}
 	// Outer width fits the longest wrapped line; height fits the message
-	// lines + blank spacer + button row, all inside the pane border. Floor
-	// at the previous 60×7 so short prompts keep their familiar shape.
-	m.confirmW = longest + confirmChrome
+	// lines + blank spacer + button row, inside the surface's own edges:
+	// a filled card is thicker than a line border, and sizing for the line
+	// border clipped its buttons. Floor at 60×7 so short prompts keep their
+	// familiar shape.
+	in := opts.Surface.Insets()
+	m.confirmW = longest + in.Left + in.Right + confirmPadding
 	if m.confirmW < 60 {
 		m.confirmW = 60
 	}
-	m.confirmH = len(lines) + 4 // borders (2) + spacer (1) + buttons (1)
+	m.confirmH = len(lines) + in.Top + in.Bottom + 2 // spacer + buttons
 	if m.confirmH < 7 {
 		m.confirmH = 7
 	}

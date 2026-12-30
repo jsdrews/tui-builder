@@ -64,7 +64,7 @@ every component that has it: `filterable: true` on a list, table or
 inspector, `searchable: true` on a logview, textview, tree or eventlog.
 A windowed table is filterable only when its source has somewhere to
 send the filter. Delete the line to fall back to your tuilib
-config's `surface:`, or `outlined`.
+config's `surface:`, or `filled`.
 
 ### `tui-builder init`
 

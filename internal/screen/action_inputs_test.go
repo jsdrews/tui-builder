@@ -122,3 +122,20 @@ func TestInputFormTitledWithActionLabel(t *testing.T) {
 		t.Errorf("input form isn't titled with the action label:\n%s", plain)
 	}
 }
+
+// The form sizes its own card, so every field, the Run button and the
+// key hints show however many inputs the action asks for. A host-picked
+// height clipped them once tuilib's form grew a note row and spacing.
+func TestInputFormShowsEveryFieldAndItsButtons(t *testing.T) {
+	m := deleteScreen(t, orderConfig())
+	runToQuiescence(t, m, tea.KeyMsg{Type: tea.KeyEnter})
+	if m.formModal == nil {
+		t.Fatal("expected the input form to open for the unbound inputs")
+	}
+	plain := xansi.Strip(m.Layout().Render(geom.New(0, 0, 100, 40)))
+	for _, want := range []string{"Priority", "high", "Run", "Cancel", "esc cancel"} {
+		if !strings.Contains(plain, want) {
+			t.Errorf("input form is missing %q:\n%s", want, plain)
+		}
+	}
+}

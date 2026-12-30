@@ -43,7 +43,7 @@ Preconditions:
   ```
 
 - **Open the form.** Run `$V start act -- tui-builder examples/action_prompts.yaml; $V wait act 'Cherry'; $V keys act Down Down; $V keys act Enter; $V wait act 'Quantity'; $V snap act form`. A modal titled `order` asks only for `Quantity` (placeholder `1`). Priority and gift have defaults, so they are not asked.
-- **Fill and submit.** Run `$V type act 3; $V keys act Enter; $V keys act Enter; $V wait act 'Order 3 Cherry\(s\) as normal priority\?'; $V snap act confirm`. The confirm modal shows the previewed values and `No      Yes`.
+- **Fill and submit.** Run `$V type act 3; $V keys act Enter; $V wait act 'Order 3 Cherry\(s\) as normal priority\?'; $V snap act confirm`. The confirm modal shows the previewed values and `No      Yes`.
 - **Confirm.** Run `$V keys act y; $V wait act 'ordered 3 × Cherry'; $V snap act ran`. The statusbar shows `ordered 3 × Cherry` and the badge reads `2 output`.
 - **Output console.** Run `$V keys act o; $V wait act 'priority=normal, gift=false'; $V snap act console`. The breadcrumb is `Inputs › Output`, with lines `$ sh -c echo "ordered: 3 × Cherry, …"`, `ordered: 3 × Cherry, priority=normal, gift=false` and `sh completed`.
 - **Side effect.** Run `$V start fx -- tui-builder $S/act.yaml; $V wait fx TOUCHED; $V run before -- ls $S; $V keys fx Enter; $V wait fx 'touched /'; $V snap fx touched; $V run after -- ls $S`. `TOUCHED` is absent from the `before` listing and present in the `after` one.
@@ -53,7 +53,7 @@ Automated in `verify/smoke` as `actions`.
 
 ## Gotchas
 
-- In the form, `Enter` moves focus from the last field to `Run`. A second `Enter` submits. With one `Enter` the form just sits there with the value filled in.
+- In the form, `Enter` on the last field submits (tuilib v0.46.0+). A second `Enter` lands on the confirm modal, which starts on `No`, and cancels it, so the confirm never shows.
 - In `action_prompts.yaml`, `n` is a *menu* shortcut. Pressing it on the list does nothing, so open `a` first. Only `enter` fires directly.
 - In the confirm modal, the plain-text capture can't show which button has focus. `y` is unambiguous, or use `VTB_ANSI=1 $V screen act` to see the highlight.
 - `echo` actions prove dispatch and substitution, not side effects. Use the scratch `touch` config, or a real target, when the change is about what runs.

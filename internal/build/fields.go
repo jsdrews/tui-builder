@@ -82,9 +82,9 @@ func typeValidator(typ string) func(any) error {
 // p.Default.
 //
 // Required and the field's check are the form's own enforcement: submit
-// refuses, the label gains a "*", and the offending field's border tints
-// with the reason. A select always has a highlighted option, so required
-// there means "picked on purpose": it starts with nothing highlighted.
+// refuses, the label gains a "*", and the offending field shows the
+// reason. A required select starts with nothing chosen; reaching it
+// chooses the first option, so it only refuses a field the user skipped.
 func FormField(key, label string, p cfg.Parameter, initial string) form.Field {
 	check := FieldValidator(p)
 	switch {

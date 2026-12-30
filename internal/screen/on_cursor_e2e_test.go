@@ -123,18 +123,13 @@ func renderScreen(m *Model) string {
 // detailsPane extracts the portion of the rendered screen that
 // belongs to the second (detail) pane. Assertions apply here so a
 // substring in the table above isn't mistaken for a substring in
-// the inspector below. Splits on the second top-border marker.
+// the inspector below. Its callers vstack two equal panes, so the
+// detail pane is the bottom half; cutting by rows rather than on a
+// border glyph keeps it working on every surface.
 func detailsPane(t *testing.T, m *Model) string {
 	t.Helper()
-	rendered := renderScreen(m)
-	// The layout in these tests always vstacks/hstacks the driver
-	// then the target. Each pane opens with "┌ <title> ─" and closes
-	// with "└─". The second "┌" starts the detail pane.
-	parts := strings.SplitN(rendered, "┌", 3)
-	if len(parts) < 3 {
-		t.Fatalf("expected at least two pane frames in render; got:\n%s", rendered)
-	}
-	return "┌" + parts[2]
+	lines := strings.Split(renderScreen(m), "\n")
+	return strings.Join(lines[len(lines)/2:], "\n")
 }
 
 // ─────────────────────────────────────────────────────────────────────────

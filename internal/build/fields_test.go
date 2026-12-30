@@ -3,6 +3,10 @@ package build
 import (
 	"testing"
 
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/jsdrews/tuilib/pkg/form"
+	"github.com/jsdrews/tuilib/pkg/geom"
+
 	cfg "github.com/jsdrews/tui-builder/internal/config"
 )
 
@@ -48,20 +52,50 @@ func TestFormFieldEnforcesRequiredOnEveryKind(t *testing.T) {
 	for name, p := range map[string]cfg.Parameter{
 		"text":   {Required: true},
 		"masked": {Required: true, Mask: true},
-		"select": {Required: true, Options: []string{"eu", "us"}},
 	} {
-		f := FormField("k", "K", p, "")
-		if err := f.Validate(); err == nil {
+		if submits(FormField("k", "K", p, "")) {
 			t.Errorf("%s: an unanswered required field should fail", name)
 		}
 	}
+	// A required select counts as picked once the user reaches it, and
+	// a lone field is reached as the form opens.
+	if !submits(FormField("k", "K", cfg.Parameter{Required: true, Options: []string{"eu", "us"}}, "")) {
+		t.Error("required select: a reached select should submit its initial option")
+	}
 	// An optional select starts on its default and passes.
-	if err := FormField("k", "K", cfg.Parameter{Options: []string{"eu", "us"}, Default: "us"}, "").Validate(); err != nil {
-		t.Errorf("optional select: %v", err)
+	if !submits(FormField("k", "K", cfg.Parameter{Options: []string{"eu", "us"}, Default: "us"}, "")) {
+		t.Error("optional select should submit")
 	}
 	// A select's validate sees the picked option.
-	f := FormField("k", "K", cfg.Parameter{Options: []string{"eu", "us"}, Default: "us", Validate: "value == 'eu'"}, "")
-	if err := f.Validate(); err == nil {
+	if submits(FormField("k", "K", cfg.Parameter{Options: []string{"eu", "us"}, Default: "us", Validate: "value == 'eu'"}, "")) {
 		t.Error("select validate should reject us")
 	}
+}
+
+// submits reports whether a form holding only f accepts enter. The
+// form owns the required and validate checks, so this is the only way
+// to see them.
+func submits(f form.Field) bool {
+	m := form.New(form.Options{Fields: []form.Field{f}})
+	m.SetRect(geom.New(0, 0, 80, 40))
+	m.View()
+	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	return submitted(cmd)
+}
+
+func submitted(cmd tea.Cmd) bool {
+	if cmd == nil {
+		return false
+	}
+	switch msg := cmd().(type) {
+	case form.SubmittedMsg:
+		return true
+	case tea.BatchMsg:
+		for _, c := range msg {
+			if submitted(c) {
+				return true
+			}
+		}
+	}
+	return false
 }

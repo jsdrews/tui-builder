@@ -236,7 +236,7 @@ const surfaceEnvVar = "TUI_BUILDER_SURFACE"
 
 // initialSurface picks the starting surface's name the way
 // initialPalette picks a palette: env, then app.surface, then the
-// user's tuilib config, then outlined. An unknown name falls through.
+// user's tuilib config, then filled. An unknown name falls through.
 func initialSurface(env, appSurface, userSurface string) string {
 	for _, name := range []string{env, appSurface, userSurface} {
 		if slices.Contains(cfg.SurfaceNames, name) {
@@ -445,7 +445,8 @@ func (m *promptModel) View() string {
 	// This model is its own tea program, so it roots the frame: one
 	// generation per render, seeded at the terminal origin.
 	geom.NextGen()
-	m.form.SetRect(geom.New(0, 0, m.w-4, m.h-2))
+	// The form sizes its card and centres it, so it gets the terminal.
+	m.form.SetRect(geom.New(0, 0, m.w, m.h))
 	return m.form.View()
 }
 

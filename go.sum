@@ -46,6 +46,8 @@ github.com/inconshreveable/mousetrap v1.1.0 h1:wN+x4NVGpMsO7ErUn/mUI3vEoE6Jt13X2
 github.com/inconshreveable/mousetrap v1.1.0/go.mod h1:vpF70FUmC8bwa3OWnCshd2FqLfsEA9PFc4w1p2J65bw=
 github.com/jsdrews/tuilib v0.44.0 h1:F6wYp9zV7Ozm5mlVE6itJ1ms7eTjgxawQOar0wfKxqA=
 github.com/jsdrews/tuilib v0.44.0/go.mod h1:nDg/cQsWMyR9yUIXFf7nO8GzQZG5ZLXWjz66DHhhz6g=
+github.com/jsdrews/tuilib v0.50.0 h1:QL5wLUqUOYtDM6qEEeMwfxH5vTynHKzZBTqsz0aWEjg=
+github.com/jsdrews/tuilib v0.50.0/go.mod h1:nDg/cQsWMyR9yUIXFf7nO8GzQZG5ZLXWjz66DHhhz6g=
 github.com/kr/pretty v0.3.1 h1:flRD4NNwYAUpkphVc1HcthR4KEIFJ65n8Mw5qdRn3LE=
 github.com/kr/pretty v0.3.1/go.mod h1:hoEshYVHaxMs3cyo3Yncou5ZscifuDolrwPKZanG3xk=
 github.com/kr/text v0.2.0 h1:5Nx0Ya0ZqY2ygV366QzturHI13Jq95ApcVaJBhpS+AY=

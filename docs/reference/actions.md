@@ -206,7 +206,7 @@ so every input is fillable one way or another.
 | Field | Type | Default | Valid on/with | What it does |
 |---|---|---|---|---|
 | `type` | string | `string` | — | The data type: `string`, `int`, `bool` or `duration`. It also picks the form widget: `bool` is a yes/no toggle, anything else a text input, unless `options:` makes it a select. |
-| `required` | bool | `false` | not with `default` | Must have a value before the action runs. On a select, the form starts with nothing highlighted, so the answer is picked on purpose. |
+| `required` | bool | `false` | not with `default` | Must have a value before the action runs. On a select, nothing is chosen until the user reaches the field, which chooses the first option; the form won't submit before then. |
 | `default` | string | — | not with `required` | The value when nothing else supplies one, and the form field's starting value. For `bool`, `"true"` / `"false"`; with `options:`, one of the options. |
 | `description` | string | — | — | Shown by `wrangl --list-actions`. |
 | `segment` | bool | `false` | http | The value is one URL path segment: in the `url:` path it's fully escaped, `/` included. An OpenAPI `in: path` parameter. |

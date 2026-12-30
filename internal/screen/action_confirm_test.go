@@ -3,6 +3,7 @@ package screen
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -114,10 +115,12 @@ func TestActionConfirm_WrapsMultiLine(t *testing.T) {
 		t.Fatalf("expected confirm modal after pressing enter")
 	}
 	plain := xansi.Strip(m.Layout().Render(geom.New(0, 0, 100, 40)))
-	for _, want := range []string{"new name.", "[ No ]", "[ Yes ]"} {
-		if !strings.Contains(plain, want) {
-			t.Errorf("multi-line confirm clipped: %q missing in render:\n%s", want, plain)
-		}
+	if !strings.Contains(plain, "new name.") {
+		t.Errorf("multi-line confirm clipped: message tail missing in render:\n%s", plain)
+	}
+	// The button row, as brackets or as filled chips depending on surface.
+	if !regexp.MustCompile(`No\s*\]?\s+\[?\s*Yes`).MatchString(plain) {
+		t.Errorf("multi-line confirm clipped: button row missing in render:\n%s", plain)
 	}
 }
 

@@ -428,7 +428,7 @@ type App struct {
 	Theme string `yaml:"theme,omitempty"`
 	// Surface names the built-in surface to start on: how every pane's
 	// edge and body are drawn, independent of the palette. One of
-	// SurfaceNames; unset is outlined.
+	// SurfaceNames; unset is filled.
 	Surface string `yaml:"surface,omitempty"`
 	// Colors forces the colour depth instead of detecting it from TERM
 	// and COLORTERM: one of ColorNames. "auto" (the default) detects.
@@ -512,7 +512,8 @@ type App struct {
 	// Every name must be a group some binding uses, to catch typos.
 	ActionGroups []string `yaml:"action_groups,omitempty"`
 	// FormSpacing is the number of blank lines between form fields, in
-	// action-input forms and boot prompts alike. Defaults to 0.
+	// action-input forms and boot prompts alike. Unset (0) keeps tuilib's
+	// default of 1.
 	FormSpacing int `yaml:"form_spacing,omitempty"`
 	// Keys remaps the navigation keys of every list, table and tree, by
 	// binding name (KeymapNames). A remap is a personal habit rather
@@ -664,9 +665,10 @@ var BorderShapeNames = []string{
 var ColorNames = []string{"auto", "truecolor", "256", "16"}
 
 // SurfaceNames are the surfaces `app.surface` accepts, in the order the
-// surface key cycles them. internal/build maps each to tuilib's built-in;
-// a test there walks this list so the two can't drift apart.
-var SurfaceNames = []string{"outlined", "filled", "banded", "elevated", "accented"}
+// surface key cycles them; the first is the default, matching tuilib's.
+// internal/build maps each to tuilib's built-in; a test there walks this
+// list so the two can't drift apart.
+var SurfaceNames = []string{"filled", "outlined", "banded", "elevated", "accented"}
 
 // SlotBracketNames are the values `app.borders.slot_brackets` accepts.
 var SlotBracketNames = []string{"none", "corners", "tees"}

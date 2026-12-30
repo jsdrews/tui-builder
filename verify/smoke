@@ -79,7 +79,7 @@ actions() {
   "$V" wait act 'Cherry'
   "$V" keys act Down Down; "$V" keys act Enter; "$V" wait act 'Quantity'
   "$V" gone act 'Priority' 1     # inputs with a default are not asked
-  "$V" type act 3; "$V" keys act Enter; "$V" keys act Enter
+  "$V" type act 3; "$V" keys act Enter   # enter on the last field submits
   "$V" wait act 'Order 3 Cherry\(s\) as normal priority\?'
   "$V" snap act confirm >/dev/null
   "$V" keys act y; "$V" wait act 'ordered 3 × Cherry'

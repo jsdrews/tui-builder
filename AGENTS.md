@@ -683,7 +683,9 @@ example second; implement third. Don't ship a half-shape.
 - Read the file-level package doc comments in `internal/datasource/`,
   `internal/build/`, `internal/screen/` — each opens with a paragraph
   on what the package owns and why.
-- Look at tuilib's [CLAUDE.md](https://github.com/jsdrews/tuilib/blob/main/CLAUDE.md)
-  for the upstream's rules. tui-builder inherits them implicitly via
-  the build helpers, but understanding the source-level conventions
-  helps when our wrappers need to grow.
+- Look at tuilib's knowledge bundle for the upstream's rules and
+  anti-patterns. It ships in the module, matching the version we build
+  against: `$(go list -m -f '{{.Dir}}' github.com/jsdrews/tuilib)/kb/index.md`.
+  tui-builder inherits them implicitly via the build helpers, but
+  understanding the source-level conventions helps when our wrappers
+  need to grow.
