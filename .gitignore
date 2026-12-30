@@ -21,6 +21,9 @@
 # go-task internal cache
 /.task/
 
+# Downloaded tools (the pinned OKF validator)
+/.cache/
+
 # Zensical output and its local virtualenv
 /site/
 /.venv-docs/

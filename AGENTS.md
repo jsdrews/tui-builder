@@ -675,6 +675,22 @@ example second; implement third. Don't ship a half-shape.
   `docs/guide/` page too when a concept changes, and add new examples
   to `docs/examples.md`.
 
+## The knowledge bundle (`kb/`)
+
+`kb/` is an [OKF](https://github.com/open-knowledge-format/open-knowledge-format)
+bundle generated from this file, `CONTEXT.md`, `docs/`, `examples/`, the
+verification skills and the Go doc comments, plus the authored framing in
+`scripts/kb/concepts.yaml`. Never edit `kb/` by hand: fix the source and
+run `task kb:generate`. CI (`task kb:ci`) fails when `kb/` is stale, when a
+link breaks, or when a link into tuilib's bundle names a concept the
+`go.mod` version of tuilib doesn't have. So a tuilib bump can mean a
+`concepts.yaml` fix.
+
+Source links are pinned to the tag in `x-tui-builder-version`. Before
+pushing a release tag, run `task kb:generate -- --ref <tag>` and commit the
+result, so the tagged tree's bundle links to itself. Prose in
+`concepts.yaml` must be checkable against what it cites.
+
 ## When in doubt
 
 - Read the closest example. Examples are heavily commented and meant

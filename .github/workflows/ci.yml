@@ -57,6 +57,26 @@ jobs:
           name: smoke-evidence
           path: /tmp/verify-tui-builder/*/evidence
 
+  # The knowledge bundle in kb/ is generated from AGENTS.md, CONTEXT.md,
+  # docs/, examples/ and the Go doc comments. A change to any of them that
+  # leaves kb/ stale fails here; so does a link into tuilib's bundle that
+  # the go.mod version no longer has. Same command locally: task kb:ci
+  kb:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # the bundle must pin the newest release tag
+      - uses: actions/setup-go@v5
+        with:
+          # The bundle embeds go doc output; generate with the go.mod version.
+          go-version-file: go.mod
+      - uses: arduino/setup-task@v3.0.0
+        with:
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: task kb:ci
+
   # TLA+ model of cursor-driven fetch ordering. Passes when every config
   # gives the result verify/cursor-fetch-order/README.md expects, including
   # the known violation tracked in #141, so it fails when the result changes.

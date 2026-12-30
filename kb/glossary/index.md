@@ -1,0 +1,32 @@
+# Glossary
+
+- [Action](./action.md) - A named unit of work under `actions:`: a command, a request, or a push to another screen.
+- [Action group](./action-group.md) - The heading a binding sits under in the action menu: `read` or `write` by default, worked out from the action, or any name the binding gives.
+- [Anchored](./anchored.md) - A window reachable only by walking from an edge item to the items before or after it, with no offsets and no total.
+- [Argument](./argument.md) - A value a caller passes for one of a source's declared parameters, from wrangl `--param`, a push site, or code.
+- [Binding](./binding.md) - A screen's entry tying an action to a key and to a component's focused or marked rows, and filling the action's inputs from them.
+- [Cadence](./cadence.md) - How a source emits values over time: streamed, polled, or one-shot.
+- [Comparison](./comparison.md) - What a scoped filter term asks of a column: contains (`name:tolk`), equals (`name=tolkien`), or an ordering such as `year>=1950`.
+- [Component](./component.md) - One pane on a screen.
+- [Cursor](./cursor.md) - The position token of an item in an anchored window: the value the next request walks from.
+- [Focused row](./focused-row.md) - The row, item or node under a component's cursor highlight.
+- [Input](./input.md) - A typed slot an action declares under `inputs:`, filled by its binding or a form.
+- [Input field](./input-field.md) - A component that holds a value rather than displaying a source: a text input (`type: input`).
+- [Leaf](./leaf.md) - A source that gets its data from outside the config (`http`, `exec`, `file`, `websocket`, `static`, `merge`).
+- [Locator](./locator.md) - Where a response-level value is read from: a dot-path into the body, a header, or an entry in the `Link` header.
+- [Menu](./menu.md) - A component listing screens to open, grouped, where picking an item pushes its screen.
+- [Operator](./operator.md) - The transformation a pipeline applies, named by its `type:`.
+- [Palette](./palette.md) - The colours a screen is drawn in, picked by name (`app.theme`) and cycled with `t`.
+- [Parameter](./parameter.md) - A typed slot a source or pipeline declares under `parameters:`, which a caller fills with an argument.
+- [Patch](./patch.md) - A partial request merged into a source's query string or body for one request, by a window edge or a paginate walk.
+- [Pipe](./pipe.md) - An inline `pipe:` chain of operators on a source, which expands into hidden pipelines.
+- [Pipeline](./pipeline.md) - A source whose `type:` is an operator (`passthrough`, `filter`, `project`, `derive`, `sort`, `union`, `compose`, `join`, `cache`) that transforms one or more upstream sources.
+- [Preset](./preset.md) - A named, partial leaf under `data.presets` that sources `extends:` to share settings, including declared parameters.
+- [Readiness](./readiness.md) - Whether a source can run as-is (self-contained) or needs arguments first (needs params).
+- [Refusal](./refusal.md) - A window query the source rejected as unsupported (an http 400 or 422), so asking again won't help.
+- [Seekable](./seekable.md) - A window whose item N can be fetched directly, with a total.
+- [Source](./source.md) - Any named entry under `data.sources` that produces JSON.
+- [Stream](./stream.md) - A source whose cadence is streamed: it pushes values as they happen rather than being fetched.
+- [Surface](./surface.md) - How every pane's edge and body are drawn: lines, a filled card, a band, a shadow or a side bar.
+- [Token](./token.md) - A `${namespace.key}` placeholder in a templated field, resolved from its namespace (`params`, `env`, `window`, …) at a set moment.
+- [Window](./window.md) - A source read a slice at a time, because its whole set is too big to hold.

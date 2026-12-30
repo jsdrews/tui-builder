@@ -1,0 +1,57 @@
+# Example configs
+
+- [action_http_argocd.yaml](./action_http_argocd.md) - `type: http` actions against a real API.
+- [action_prompts.yaml](./action_prompts.md) - the action menu, and actions that ask first.
+- [activity.yaml](./activity.md) - rows that spin while the data says they're busy.
+- [anchored.yaml](./anchored.md) - a log walked by timestamp instead of paged by offset.
+- [chrome.yaml](./chrome.md) - the glyph vocabulary and border shapes, via app.glyphs
+- [colors.yaml](./colors.md) - per-component color overrides.
+- [demo.yaml](./demo.md) - demo.yaml
+- [eventlog.yaml](./eventlog.md) - a long job log read a page at a time.
+- [exec_local.yaml](./exec_local.md) - data source that runs a subprocess and parses its
+- [exec_window.yaml](./exec_window.md) - page and filter a command from the table.
+- [file_fixture.yaml](./file_fixture.md) - read a JSON file off disk. Useful for fixtures,
+- [filter_demo.yaml](./filter_demo.md) - pipeline operator showroom.
+- [graphql_github.yaml](./graphql_github.md) - your GitHub repositories over the GraphQL API,
+- [http_countries.yaml](./http_countries.md) - table driven by public JSON over HTTP.
+- [http_github.yaml](./http_github.md) - multi-screen drilldown over GitHub's public REST API.
+- [http_github_auth.yaml](./http_github_auth.md) - authenticated GitHub demo.
+- [http_pages.yaml](./http_pages.md) - a page-numbered API: lazy paging, writes, tabs.
+- [http_paginated.yaml](./http_paginated.md) - walk every page of an API up front, into one list.
+- [http_refresh.yaml](./http_refresh.md) - visible HTTP polling demo.
+- [http_window.yaml](./http_window.md) - filter and page a remote API from the table.
+- [inline_pipe_demo.yaml](./inline_pipe_demo.md) - inline `pipe:` chains.
+- [inputs.yaml](./inputs.md) - an input that drives a source.
+- [inspector.yaml](./inspector.md) - two-column label/value record viewer with nested groups.
+- [inspector_auto.yaml](./inspector_auto.md) - auto-derive fields from any JSON response.
+- [kube2.yaml](./kube2.md) - kube2.yaml
+- [kube.yaml](./kube.md) - namespaces → pods → {pod inspector + logs} via kubectl proxy.
+- [kube_multi.yaml](./kube_multi.md) - pods across 3 local kube clusters merged into one
+- [layout.yaml](./layout.md) - nested layout primitives.
+- [list.yaml](./list.md) - a single filterable list.
+- [logview.yaml](./logview.md) - a streaming-log style pane.
+- [marking.yaml](./marking.md) - multi-select via `markable:`.
+- [menu.yaml](./menu.md) - a home screen that lists the app's sections.
+- [merge_sources.yaml](./merge_sources.md) - fan out to N children, union the rows into one
+- [metrics.yaml](./metrics.md) - inline badges, ratios, bars and sparklines.
+- [multi.yaml](./multi.md) - three-level drilldown demonstrating multi-screen navigation.
+- [on_cursor.yaml](./on_cursor.md) - reactive detail-on-hover pattern.
+- [on_cursor_fs.yaml](./on_cursor_fs.md) - filesystem tree with structured `stat` details on hover.
+- [params_demo.yaml](./params_demo.md) - parameterized HTTP source via the new `parameters:`
+- [prompts_boot.yaml](./prompts_boot.md) - boot-time parameters via app.prompts.
+- [push_actions.yaml](./push_actions.md) - screen pushes as actions.
+- [resume.yaml](./resume.md) - a stream that reconnects exactly.
+- [span_table.yaml](./span_table.md) - a table over an Anchored source: a span table.
+- [stream_exec.yaml](./stream_exec.md) - exec source in follow mode → logview.
+- [stream_l1.yaml](./stream_l1.md) - L1 ticker built by JOINING two Binance streams.
+- [stream_trades_table.yaml](./stream_trades_table.md) - live BTC/USD trades streaming into a table.
+- [stream_websocket.yaml](./stream_websocket.md) - websocket source → logview, live BTC/USD trades.
+- [table.yaml](./table.md) - single sortable + filterable table.
+- [table_columns.yaml](./table_columns.md) - column sizing modes.
+- [table_styled.yaml](./table_styled.md) - colored status cells + clickable URL cells.
+- [table_wide.yaml](./table_wide.md) - a table wider than the terminal, to exercise the
+- [tabs.yaml](./tabs.md) - a tabbed screen.
+- [textview.yaml](./textview.md) - static-text viewer with /-search + `w` wrap toggle.
+- [themes.yaml](./themes.md) - pick a built-in theme via app.theme.
+- [tree.yaml](./tree.md) - hierarchical view with expand / collapse / search.
+- [tree_source.yaml](./tree_source.md) - data-driven tree with live updates.

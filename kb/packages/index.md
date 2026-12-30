@@ -1,0 +1,21 @@
+# Go packages
+
+- [cmd/example-launcher](./cmd-example-launcher.md) - Command example-launcher opens a TUI that lists every YAML config in examples/ and lets the user pick one to run.
+- [cmd/tui-builder](./cmd-tui-builder.md) - Command tui-builder renders a TUI declared in a YAML config file.
+- [cmd/wrangl](./cmd-wrangl.md) - Command wrangl is the data-layer-only entry point for tui-builder.
+- [internal/action](./internal-action.md) - Package action is the write side of the data layer: it turns a declared cfg.Action plus a set of input values into something concrete, and normalises whatever comes back into one Result.
+- [internal/build](./internal-build.md) - Package build constructs live tuilib components and a layout.Node tree from the YAML config.
+- [internal/columns](./internal-columns.md) - Package columns ranks and styles the columns tui-builder writes for you.
+- [internal/config](./internal-config.md) - Package config defines the YAML schema for a tui-builder TUI: an app block, a top-level components map keyed by name, and a screen whose layout tree references components by name.
+- [internal/datasource](./internal-datasource.md) - Package datasource fetches arbitrary data and hands it to bound components.
+- [internal/expr](./internal-expr.md) - Package expr is the data layer's expression evaluator.
+- [internal/fixture/things](./internal-fixture-things.md) - Package things is an offline stand-in for a FastAPI-style REST API: an OpenAPI 3.1 document (Spec) and an in-memory server that answers it.
+- [internal/fixture/things/thingsd](./internal-fixture-things-thingsd.md) - Command thingsd serves the things fixture, for running a generated config against it by hand: go run ./internal/fixture/things/thingsd -addr localhost:8765 The spec is at /openapi.yaml and /openapi.json, and a websocket of status changes at /events; every route but the spec wants `Authorization: Be…
+- [internal/gen](./internal-gen.md) - Package gen turns an OpenAPI 3.0 / 3.1 document into a tui-builder config: `tui-builder gen <spec>`.
+- [internal/output](./internal-output.md) - Package output is the data layer's stdout-side sink.
+- [internal/pipeline](./internal-pipeline.md) - Package pipeline composes and transforms data flowing from sources to consumers.
+- [internal/scaffold](./internal-scaffold.md) - Package scaffold writes config for the user: the starter `tui-builder init` prints.
+- [internal/scaffold/gendocs](./internal-scaffold-gendocs.md) - Command gendocs turns the field tables in docs/reference into internal/scaffold/fields_gen.go, the field list `tui-builder init <kind>` writes as comments.
+- [internal/screen](./internal-screen.md) - Package screen wraps a built layout tree as a tuilib screen.Screen.
+- [internal/version](./internal-version.md) - Package version reports which build of tui-builder / wrangl is running.
+- [scripts](./scripts.md) - migrateyaml rewrites tuiquery example YAMLs from the legacy data.sources + data.pipelines split into the unified polymorphic shape (one data.sources map, every entry carries a `type:`).

@@ -1,0 +1,1669 @@
+# Authored layer of the bundle in kb/. generate.py reads this file.
+#
+# Each concept: id (bundle path without .md), type, title, description, tags,
+# body (hand-written framing; keep it short and link generously), and embed
+# (verbatim sections lifted from the repo, with links rewritten). Prose here
+# must be checkable against the cited sources: don't add a claim you can't
+# point at.
+#
+# Placeholders: {ref} is the tag source links are pinned to; {version} is the
+# go.mod version of the concept's `module`. `tuilib-kb:<path>` links a concept
+# in tuilib's own bundle; the generator points it at that bundle on GitHub, at
+# the tuilib version in go.mod, and fails if the concept doesn't exist there.
+
+bundle:
+  title: tui-builder knowledge bundle
+  description: >-
+    Architecture, vocabulary, rules, config schema, packages and examples for
+    tui-builder, which turns a YAML config into a terminal UI, and wrangl, which runs
+    the same config's data layer as a CLI. Use it to answer how-do-I and why questions
+    while writing a config or working on tui-builder itself.
+
+author_actor: pi/claude-opus-5-5
+
+externals_by_module:
+  github.com/jsdrews/tuilib: external/tuilib.md
+  github.com/charmbracelet/bubbletea: external/bubbletea.md
+  github.com/charmbracelet/bubbles: external/bubbles.md
+  github.com/charmbracelet/lipgloss: external/lipgloss.md
+  github.com/charmbracelet/x/ansi: external/charmbracelet-x-ansi.md
+  github.com/muesli/termenv: external/termenv.md
+  github.com/expr-lang/expr: external/expr-lang.md
+  gopkg.in/yaml.v3: external/yaml-v3.md
+  github.com/spf13/cobra: external/cobra.md
+  github.com/spf13/pflag: external/cobra.md
+  github.com/coder/websocket: external/coder-websocket.md
+  github.com/getkin/kin-openapi: external/kin-openapi.md
+
+package_tags:
+  packages/internal-config.md: [data-layer]
+  packages/internal-datasource.md: [data-layer]
+  packages/internal-pipeline.md: [data-layer]
+  packages/internal-expr.md: [data-layer]
+  packages/internal-action.md: [data-layer]
+  packages/internal-output.md: [data-layer]
+  packages/cmd-wrangl.md: [data-layer]
+  packages/internal-build.md: [tui-layer]
+  packages/internal-screen.md: [tui-layer]
+
+package_notes:
+  packages/internal-config.md: &dl >-
+    Part of the data layer: it must not import internal/screen, internal/build or any
+    tuilib package ([rule 3a](/rules/rule-3a-the-data-layer-tui-layer-boundary-is.md)).
+    The schema it defines is described in [config blocks](/config/index.md),
+    [sources](/source-kinds/index.md) and [operators](/operators/index.md).
+  packages/internal-datasource.md: >-
+    Part of the data layer ([rule 3a](/rules/rule-3a-the-data-layer-tui-layer-boundary-is.md)).
+    It owns the [Source contract](/contracts/source-interface.md) and the
+    [leaf kinds](/source-kinds/index.md).
+  packages/internal-pipeline.md: >-
+    Part of the data layer ([rule 3a](/rules/rule-3a-the-data-layer-tui-layer-boundary-is.md)).
+    It implements the [pipeline operators](/operators/index.md). The package comment
+    still says operators other than passthrough are "future"; the operator catalog has since
+    shipped (see [AGENTS.md § Pipelines](/operators/overview.md)).
+  packages/internal-expr.md: >-
+    Part of the data layer. It wraps [expr-lang](/external/expr-lang.md); the language as
+    configs see it is in [expressions](/templating/expressions.md).
+  packages/internal-action.md: >-
+    Part of the data layer: the write side. See [actions](/actions/index.md).
+  packages/internal-output.md: >-
+    Part of the data layer: the sink [wrangl](/docs/cli/wrangl.md) writes through.
+  packages/cmd-wrangl.md: >-
+    Part of the data layer: it runs sources and pipelines without a TUI. Its flags are in
+    [wrangl](/docs/cli/wrangl.md).
+  packages/internal-build.md: >-
+    TUI layer. It maps config components onto tuilib components following
+    [rule 2](/rules/rule-2-tui-builder-code-is-a-thin-wrapper.md), and owns
+    selection templating ([rule 4](/rules/rule-4-selection-substitution-happens-at-push-time-not.md)).
+  packages/internal-screen.md: >-
+    TUI layer. One config-driven implementation of tuilib's [screen.Screen](tuilib-kb:packages/pkg-screen.md);
+    it holds focus, the source registry, modals ([rule 6](/rules/rule-6-modals-are-state-in-model-rendered-via.md))
+    and the windowed-source coordinators.
+  packages/cmd-tui-builder.md: >-
+    The TUI binary. Its subcommands and startup sequence are in
+    [tui-builder CLI](/docs/cli/tui-builder.md).
+
+glossary_notes:
+  glossary/surface.md: >-
+    tui-builder passes the choice to tuilib's [pkg/surface](tuilib-kb:packages/pkg-surface.md);
+    the schema field is `app.surface` ([app block](/config/app-block.md)).
+  glossary/palette.md: >-
+    tui-builder passes the choice to tuilib's [pkg/palette](tuilib-kb:packages/pkg-palette.md);
+    the schema field is `app.theme` ([app block](/config/app-block.md)).
+  glossary/window.md: >-
+    The runtime contract is [WindowedSource](/contracts/windowed-source.md);
+    the schema is the [`window` field](/source-features/window.md).
+  glossary/preset.md: >-
+    Schema: [presets](/source-features/presets.md).
+  glossary/pipe.md: >-
+    Schema: [`pipe`](/operators/pipe.md).
+  glossary/parameter.md: >-
+    Schema: [source parameters](/source-features/parameters.md) and
+    [operator parameters](/operators/operator-parameters.md).
+  glossary/binding.md: >-
+    Schema: [bindings](/actions/bindings.md).
+  glossary/input.md: >-
+    Schema: [action inputs](/actions/inputs.md).
+  glossary/input-field.md: >-
+    Schema: the [`input` component](/components/input.md).
+  glossary/token.md: >-
+    Schema: [tokens](/templating/tokens.md).
+
+dirs:
+  "":
+    intro: |
+      This bundle describes [tui-builder](./overview.md): a YAML config declares a data
+      layer (sources that produce JSON) and a terminal UI over it, and `wrangl` runs the
+      data layer alone. It is generated from the tui-builder repo (AGENTS.md, CONTEXT.md,
+      `docs/`, Go doc comments, `examples/` and the verification skills) and lives in the
+      repo, so each tag carries its own edition.
+
+      ## Using this bundle
+
+      **Read the edition that matches the code.** Source links point at the tag in
+      `x-tui-builder-version` above. On that tag the bundle matches the code exactly; on
+      `main` it can be ahead of the tag it links to.
+
+      **Writing a config:** start at the [config overview](./config/overview.md), then
+      the section for what you're declaring: [leaf source kinds](./source-kinds/index.md),
+      [operators](./operators/index.md), [components](./components/index.md),
+      [actions](./actions/index.md), [templating](./templating/index.md). Then open the
+      closest [example config](./examples/index.md); each one carries its full YAML.
+
+      **Changing the code:** read the [rules](./rules/index.md) and
+      [anti-patterns](./anti-patterns/index.md) first, then the
+      [package](./packages/index.md) you will touch, and the matching
+      [playbook](./playbooks/index.md) if you are adding a component, operator or source
+      kind. The words have fixed meanings: see the [glossary](./glossary/index.md).
+
+      **The TUI layer is built on tuilib**, which ships its own bundle. tuilib concepts
+      are linked on GitHub at the tuilib version tui-builder requires
+      ([tuilib](./external/tuilib.md)); the same edition is on disk at
+      `$(go list -m -f '{{.Dir}}' github.com/jsdrews/tuilib)/kb`.
+
+      **Find things by grep, not by reading indexes.** Frontmatter is one line per
+      field:
+
+      ```sh
+      grep -rl '^type: Anti-pattern' .
+      grep -rli '^description:.*windowed' .
+      grep -rl 'internal/screen' rules anti-patterns
+      ```
+
+      **Trust.** No concept is human-`verified`. When a concept and the code disagree,
+      the code is right; say which concept was wrong. Pages with `status: draft` are
+      design proposals, not current behaviour.
+
+      **Corrections** go to the tui-builder sources named above, never to `kb/`, which is
+      regenerated from them (`task kb:generate`).
+
+      **Extracted** concepts (`generated.by: okfgen/0.2`) are lifted verbatim from the
+      repo; **authored** ones (`generated.by: pi/claude-opus-5-5`) are short framing prose
+      with cited excerpts. Projects tui-builder depends on are under `external/` as
+      reference stubs.
+  glossary:
+    title: Glossary
+    description: The project's fixed vocabulary (CONTEXT.md), one term per concept.
+  rules:
+    title: Architecture rules
+    description: The conventions in AGENTS.md § Rules that keep the codebase lean.
+  anti-patterns:
+    title: Anti-patterns
+    description: Foot-guns the project has already hit, and their fixes.
+  limitations:
+    title: Known limitations
+    description: Accepted gaps, and what a fix would need.
+  agent-guidance:
+    title: Agent guidance
+    description: What coding agents must not do in the repo.
+  packages:
+    title: Go packages
+    description: Every package and command, with its doc comment, imports and API.
+  contracts:
+    title: Runtime contracts
+    description: The Go interfaces every source satisfies, and how lifecycle is inferred.
+  source-kinds:
+    title: Leaf source kinds
+    description: http, exec, file, websocket, static and merge.
+  source-features:
+    title: Source features
+    description: Fields shared by leaves, presets, parameters, paging, windows, auth, retry, caching.
+  operators:
+    title: Pipeline operators
+    description: passthrough, filter, project, derive, sort, union, compose, join, cache, and pipe chains.
+  components:
+    title: Components
+    description: Component kinds and the features shared across them.
+  config:
+    title: Config blocks
+    description: The app, data, tui and actions blocks, screens, tabs and layout.
+  actions:
+    title: Actions
+    description: The write side, its inputs, bindings, claims and the action menu.
+  templating:
+    title: Templating, paths and expressions
+    description: Tokens, dot-paths, expressions, colour values and durations.
+  playbooks:
+    title: Playbooks
+    description: Step-by-step recipes for extending tui-builder and for debugging.
+  testing:
+    title: Testing and verification
+    description: Unit, end-to-end, real-binary and formal checks.
+  examples:
+    title: Example configs
+    description: Every config in examples/, with the kinds it uses and its full YAML.
+  docs:
+    title: Documentation
+    description: The docs site pages, the README and the changelog, verbatim.
+  agent-skills:
+    title: Agent skills
+    description: The repo's verification skills (.cursor/skills), verbatim.
+  external:
+    title: External projects
+    description: Reference stubs for projects tui-builder depends on, including tuilib.
+    intro: >-
+      These concepts describe projects this bundle does not own. Each says what the
+      project is, which version tui-builder pins, and how tui-builder uses it, and points
+      upstream for everything else. tuilib publishes its own bundle, so its stub links
+      into that bundle rather than restating it.
+
+concepts:
+
+# ============================================================ tui-builder: framing
+
+- id: overview
+  type: Project
+  title: tui-builder
+  description: A YAML config describes a data layer (sources producing JSON) and a terminal UI over it; wrangl runs the data layer alone.
+  tags: [tui-builder, overview, architecture]
+  resource: https://github.com/jsdrews/tui-builder
+  body: |
+    tui-builder is a Go project with three binaries: `tui-builder`, which renders a
+    YAML config as a terminal UI ([cmd/tui-builder](/packages/cmd-tui-builder.md)),
+    `wrangl`, which runs only the config's data layer and prints JSON
+    ([cmd/wrangl](/packages/cmd-wrangl.md)), and `example-launcher`
+    ([cmd/example-launcher](/packages/cmd-example-launcher.md)). Its core
+    value is that it has very little code: most feature requests should be answered
+    with YAML ([rule 1](/rules/rule-1-yaml-is-the-api-don-t-add.md)).
+
+    The config has four blocks ([config overview](/config/overview.md)):
+    `data:` holds [sources](/glossary/source.md) (leaf
+    [kinds](/source-kinds/index.md) and
+    [operators](/operators/index.md)) and presets; `tui:` holds
+    [components](/components/index.md), screens and layout; `actions:`
+    holds the [write side](/actions/index.md); `app:` holds the shell settings.
+    Every source satisfies one Go interface, the
+    [Source contract](/contracts/source-interface.md), and the data layer
+    must never import the TUI ([rule 3a](/rules/rule-3a-the-data-layer-tui-layer-boundary-is.md)).
+
+    The TUI side is a thin wrapper over [tuilib](/external/tuilib.md)
+    ([rule 2](/rules/rule-2-tui-builder-code-is-a-thin-wrapper.md)), which has its own
+    bundle.
+    The words in this bundle follow the [glossary](/glossary/index.md).
+    For the user-facing tour, read the [README](/docs/repo-readme.md) and
+    the [quickstart](/docs/quickstart.md).
+  embed:
+    - file: AGENTS.md
+      heading: "## The mental model"
+      skip: ["### Hard rule: the data layer never imports the TUI"]
+      as: The mental model
+
+# ============================================================ tui-builder: contracts
+
+- id: contracts/source-interface
+  type: Go Interface
+  title: datasource.Source
+  description: The one interface every leaf source and pipeline operator satisfies — Fetch returns the useful value with root applied, Refresh reports the polling interval.
+  tags: [contract, data-layer, tui-builder]
+  resource: https://github.com/jsdrews/tui-builder/blob/{ref}/internal/datasource/source.go
+  body: |
+    Defined in `internal/datasource/source.go` ([internal/datasource](/packages/internal-datasource.md)).
+    It has three optional extensions:
+    [StreamingSource](/contracts/streaming-source.md),
+    [WindowedSource](/contracts/windowed-source.md) and
+    [AnchoredSource](/contracts/anchored-source.md). Changing the interface
+    itself is governed by [rule 3](/rules/rule-3-the-source-interface-is-the-universal-contract.md).
+    Applying `root:` in the caller instead of inside `Fetch` is a recorded
+    [anti-pattern](/anti-patterns/tying-source-root-slicing-to-the-caller.md).
+  embed:
+    - file: AGENTS.md
+      heading: "## The universal contract: `datasource.Source`"
+      as: The contract (AGENTS.md)
+
+- id: contracts/streaming-source
+  type: Go Interface
+  title: datasource.StreamingSource
+  description: A Source that also pushes events through Subscribe, used by websocket sources and by exec or http with follow true.
+  tags: [contract, data-layer, streaming, tui-builder]
+  resource: https://github.com/jsdrews/tui-builder/blob/{ref}/internal/datasource/source.go
+  body: |
+    `Subscribe(ctx) (<-chan Event, error)`, alongside [Source](/contracts/source-interface.md).
+    The screen checks for the interface at `OnEnter` and pumps events into the bound
+    component. Non-streaming sources are polled instead. A source's
+    [cadence](/glossary/cadence.md) is `streamed` when it is a
+    [websocket](/source-kinds/websocket.md), or an
+    [exec](/source-kinds/exec.md) or [http](/source-kinds/http.md)
+    with `follow: true` ([lifecycle](/contracts/lifecycle.md)). Snapshot-only
+    operators (sort, compose, cache, join) refuse to stream
+    ([adding an operator](/playbooks/add-pipeline-operator.md)). Known gaps:
+    streams leak on screen pop, and lists, trees and inspectors don't stream
+    ([limitations](/limitations/index.md)).
+
+- id: contracts/windowed-source
+  type: Go Interface
+  title: datasource.WindowedSource
+  description: A Source read one slice at a time, with the filter and sort pushed into the request, for sets too big to hold.
+  tags: [contract, data-layer, window, tui-builder]
+  resource: https://github.com/jsdrews/tui-builder/blob/{ref}/internal/datasource/window.go
+  body: |
+    `FetchWindow(ctx, WindowQuery) (WindowPage, error)`, defined in
+    `internal/datasource/window.go`. It is implemented by [http](/source-kinds/http.md)
+    (the query goes into the query string) and [exec](/source-kinds/exec.md)
+    (into argv via `${window.*}` tokens), configured with the
+    [`window` field](/source-features/window.md). The vocabulary is
+    [window](/glossary/window.md) and [seekable](/glossary/seekable.md).
+
+    On the TUI side, [internal/screen](/packages/internal-screen.md)
+    registers a tuilib [pkg/source](tuilib-kb:packages/pkg-source.md) coordinator per
+    bound table and skips these sources in the ordinary fetch wave. `WindowQuery` and
+    `WindowPage` mirror tuilib's types without importing them, so the data layer stays
+    TUI-free ([rule 3a](/rules/rule-3a-the-data-layer-tui-layer-boundary-is.md)).
+    `Fetch` still returns the first page, so `wrangl` gets representative data. The
+    tuilib side of the same idea is the [remote data guide](tuilib-kb:docs/guide/remote.md).
+
+- id: contracts/anchored-source
+  type: Go Interface
+  title: datasource.AnchoredSource
+  description: A Source walked from an edge item to the items older or newer than a cursor, with no offsets and no total.
+  tags: [contract, data-layer, window, anchored, tui-builder]
+  resource: https://github.com/jsdrews/tui-builder/blob/{ref}/internal/datasource/anchored.go
+  body: |
+    `FetchEdge(ctx, EdgeQuery) (EdgePage, error)`, defined in `internal/datasource/anchored.go`.
+    Setting `window.cursor:` makes a windowed source Anchored instead of seekable
+    ([anchored windows](/source-features/anchored-windows.md)). The vocabulary is
+    [anchored](/glossary/anchored.md), [cursor](/glossary/cursor.md)
+    and [patch](/glossary/patch.md); tuilib's matching terms are
+    [Anchored](tuilib-kb:glossary/anchored.md), [Span](tuilib-kb:glossary/span.md) and
+    [Edge](tuilib-kb:glossary/edge-remote-data-shapes.md).
+
+    **Drift:** [rule 3](/rules/rule-3-the-source-interface-is-the-universal-contract.md)
+    in AGENTS.md says only two extensions (Streaming and Windowed) have cleared the bar
+    and warns against adding a third. The code and the
+    [data layer page](/docs/data-layer.md) have this third one, so the rule's
+    text lags the code.
+
+- id: contracts/lifecycle
+  type: Concept
+  title: Cadence and readiness
+  description: Two properties of every source, inferred from the config and never written — how it emits over time, and whether it can run without arguments.
+  tags: [data-layer, lifecycle, tui-builder]
+  body: |
+    See the glossary entries [cadence](/glossary/cadence.md),
+    [stream](/glossary/stream.md) and [readiness](/glossary/readiness.md).
+    `wrangl --list` and `--describe` report both ([wrangl](/docs/cli/wrangl.md)).
+  embed:
+    - file: docs/data-layer.md
+      heading: "## Lifecycle"
+      as: Lifecycle
+
+# ============================================================ tui-builder: source kinds
+
+- id: source-kinds/shared-fields
+  type: Schema Reference
+  title: Fields shared by leaf sources
+  description: type, parameters, root, format, refresh, poll_hidden, timeout, cache, pipe, extends, unset and resume.
+  tags: [schema, source, tui-builder]
+  body: |
+    Every [leaf](/glossary/leaf.md) kind accepts these. Operators have their own
+    [shared fields](/operators/shared-fields.md).
+  embed:
+    - {file: docs/reference/sources.md, heading: "# Sources", skip: ["## Fields shared by leaf sources", "## Presets", "## `http`", "## `exec`", "## `file`", "## `websocket`", "## `static`", "## `merge`", "## Parameters", "## `paginate`", "## `window`", "## `resume`", "## `cache`"], as: Sources}
+    - {file: docs/reference/sources.md, heading: "## Fields shared by leaf sources", as: Reference}
+
+- id: source-kinds/http
+  type: Source Kind
+  title: http source
+  description: Requests a URL and parses the response — REST and JSON APIs, GraphQL, kube proxies, and streamed endpoints with follow true.
+  tags: [source, leaf, http, tui-builder]
+  kind_ref: {category: source, name: http}
+  body: |
+    A [leaf](/glossary/leaf.md) kind; it implements
+    [Source](/contracts/source-interface.md), streams with `follow: true`
+    ([StreamingSource](/contracts/streaming-source.md)), and can be
+    [windowed](/contracts/windowed-source.md). Its sub-features have their own
+    concepts: [locators](/source-features/locators.md),
+    [GraphQL](/source-features/graphql.md),
+    [auth](/source-features/auth.md), [retry](/source-features/retry.md),
+    [paginate](/source-features/paginate.md) and
+    [window](/source-features/window.md). Share base URLs and auth across
+    sources with a [preset](/source-features/presets.md).
+  embed:
+    - {file: docs/reference/sources.md, heading: "## `http`", skip: ["### Locators", "### GraphQL", "### `auth`", "### `retry`"], as: Reference}
+
+- id: source-kinds/exec
+  type: Source Kind
+  title: exec source
+  description: Runs a command and consumes its stdout — any CLI that prints JSON, or with follow true any command that streams lines.
+  tags: [source, leaf, exec, tui-builder]
+  kind_ref: {category: source, name: exec}
+  body: |
+    A [leaf](/glossary/leaf.md) kind. With `follow: true` it streams
+    ([StreamingSource](/contracts/streaming-source.md)); with `window:` it is
+    [windowed](/contracts/windowed-source.md) through `${window.*}` tokens in
+    its `command` ([window](/source-features/window.md),
+    [tokens](/templating/tokens.md)). Exec *actions* are different: they are
+    run by the TUI through tuilib's [pkg/runner](tuilib-kb:packages/pkg-runner.md)
+    ([exec actions](/actions/exec-actions.md)).
+  embed:
+    - {file: docs/reference/sources.md, heading: "## `exec`", as: Reference}
+
+- id: source-kinds/file
+  type: Source Kind
+  title: file source
+  description: Reads a file from disk.
+  tags: [source, leaf, file, tui-builder]
+  kind_ref: {category: source, name: file}
+  body: |
+    A [leaf](/glossary/leaf.md) kind, and the usual choice for examples that
+    must run without external setup ([rule 7](/rules/rule-7-keep-examples-runnable-without-external-setup-where.md)).
+  embed:
+    - {file: docs/reference/sources.md, heading: "## `file`", as: Reference}
+
+- id: source-kinds/websocket
+  type: Source Kind
+  title: websocket source
+  description: Connects to a WebSocket and emits one event per frame; always streamed.
+  tags: [source, leaf, websocket, streaming, tui-builder]
+  kind_ref: {category: source, name: websocket}
+  body: |
+    A [leaf](/glossary/leaf.md) kind and always a
+    [StreamingSource](/contracts/streaming-source.md). It uses
+    [coder/websocket](/external/coder-websocket.md), and authenticates the upgrade request
+    with the same [auth](/source-features/auth.md) block as http.
+  embed:
+    - {file: docs/reference/sources.md, heading: "## `websocket`", as: Reference}
+
+- id: source-kinds/static
+  type: Source Kind
+  title: static source
+  description: Inline data in the YAML with no I/O, for fixtures, lookup tables, offline demos and building a pipeline before pointing it at a real source.
+  tags: [source, leaf, static, tui-builder]
+  kind_ref: {category: source, name: static}
+  body: |
+    A [leaf](/glossary/leaf.md) kind.
+  embed:
+    - {file: docs/reference/sources.md, heading: "## `static`", as: Reference}
+
+- id: source-kinds/merge
+  type: Source Kind
+  title: merge source
+  description: Fetches several sources and concatenates their results into one list, optionally tagging each row with where it came from.
+  tags: [source, leaf, merge, tui-builder]
+  kind_ref: {category: source, name: merge}
+  body: |
+    A [leaf](/glossary/leaf.md) kind. New configs should prefer the
+    [union](/operators/union.md) operator, whose children can be operators too.
+    With `on_error: skip`, merge returns the data and the partial error together. Failing
+    silently instead is a recorded
+    [anti-pattern](/anti-patterns/silent-partial-failures-in-merge.md). It works
+    only because each child applies its own `root:` inside `Fetch`
+    ([Source contract](/contracts/source-interface.md)).
+  embed:
+    - {file: docs/reference/sources.md, heading: "## `merge`", as: Reference}
+
+# ============================================================ tui-builder: source features
+
+- id: source-features/presets
+  type: Source Feature
+  title: Presets
+  description: A named, partial leaf under data.presets that sources extend to share settings such as base URL, headers, auth and parameters.
+  tags: [source, preset, tui-builder]
+  body: |
+    Vocabulary: [preset](/glossary/preset.md). http [actions](/actions/extending-presets.md)
+    can extend the same preset, so reads and writes share one base URL and auth.
+  embed:
+    - {file: docs/reference/sources.md, heading: "## Presets", as: Reference}
+
+- id: source-features/parameters
+  type: Source Feature
+  title: Source parameters
+  description: Typed inputs a source declares and references as ${params.NAME}; callers pass arguments from push bindings, on_cursor, join lookups or wrangl --param.
+  tags: [source, parameters, tui-builder]
+  body: |
+    Vocabulary: [parameter](/glossary/parameter.md),
+    [argument](/glossary/argument.md), [readiness](/glossary/readiness.md).
+    Operators declare [their own parameters](/operators/operator-parameters.md).
+    Tokens are described in [tokens](/templating/tokens.md).
+  embed:
+    - {file: docs/reference/sources.md, heading: "## Parameters", as: Reference}
+
+- id: source-features/locators
+  type: Source Feature
+  title: Locators
+  description: Where a response-level value (error_path, paginate.next_path, window.total_path) is read from — a body dot-path, a header, or a Link header entry.
+  tags: [source, http, locator, tui-builder]
+  body: |
+    Vocabulary: [locator](/glossary/locator.md). Used by
+    [http](/source-kinds/http.md), [paginate](/source-features/paginate.md)
+    and [window](/source-features/window.md).
+  embed:
+    - {file: docs/reference/sources.md, heading: "### Locators", as: Reference}
+
+- id: source-features/graphql
+  type: Source Feature
+  title: GraphQL requests
+  description: graphql sends {query, variables} as a JSON POST and treats errors reported on a 200 as errors.
+  tags: [source, http, graphql, tui-builder]
+  body: |
+    A field of the [http source](/source-kinds/http.md). See the
+    [graphql_github](/examples/graphql_github.md) example.
+  embed:
+    - {file: docs/reference/sources.md, heading: "### GraphQL", as: Reference}
+
+- id: source-features/auth
+  type: Source Feature
+  title: auth
+  description: Authenticates every request of an http source (and a websocket's upgrade request) with exactly one scheme — bearer, basic, api_key or oauth2.
+  tags: [source, http, auth, security, tui-builder]
+  body: |
+    Secrets come from `${env.NAME}` ([tokens](/templating/tokens.md)), which can
+    be declared and sourced from a file or command in [app.env](/config/app-env.md).
+    `wrangl --describe` masks literal secrets ([wrangl](/docs/cli/wrangl.md)).
+  embed:
+    - {file: docs/reference/sources.md, heading: "### `auth`", as: Reference}
+
+- id: source-features/retry
+  type: Source Feature
+  title: retry
+  description: Retries a failed http request with backoff; off unless set, and applied per request, including each page and each window fetch.
+  tags: [source, http, retry, tui-builder]
+  body: |
+    Usually turned on for a whole API in a [preset](/source-features/presets.md).
+  embed:
+    - {file: docs/reference/sources.md, heading: "### `retry`", as: Reference}
+
+- id: source-features/paginate
+  type: Source Feature
+  title: paginate
+  description: Walks every page of an http endpoint before returning and concatenates the items, for sets up to a few thousand rows.
+  tags: [source, http, pagination, tui-builder]
+  body: |
+    For bigger sets, use a [window](/source-features/window.md) instead: the
+    glossary separates a paginated source (walks every page up front) from a
+    [window](/glossary/window.md). Pages are read with
+    [locators](/source-features/locators.md) and requests changed with a
+    [patch](/glossary/patch.md).
+  embed:
+    - {file: docs/reference/sources.md, heading: "## `paginate`", as: Reference}
+
+- id: source-features/window
+  type: Source Feature
+  title: window
+  description: Fetches only the rows a table is showing and fetches again as the user scrolls, filters or sorts, so the server answers filter and sort over the whole set.
+  tags: [source, window, remote-data, tui-builder]
+  body: |
+    Makes the source a [WindowedSource](/contracts/windowed-source.md).
+    Related: [anchored windows](/source-features/anchored-windows.md),
+    [find](/source-features/find.md), [growing](/source-features/growing.md),
+    [filter rules](/source-features/filter-rules.md). Vocabulary:
+    [window](/glossary/window.md), [seekable](/glossary/seekable.md),
+    [refusal](/glossary/refusal.md), [comparison](/glossary/comparison.md).
+    The narrative version is in [the data guide § Big remote sets](/docs/guide/data.md).
+  embed:
+    - {file: docs/reference/sources.md, heading: "## `window`", skip: ["### Anchored windows", "### `find`", "### Growing"], as: Reference}
+
+- id: source-features/anchored-windows
+  type: Source Feature
+  title: Anchored windows
+  description: Windows read by walking from an edge item to the items before or after it, for APIs that can't jump to row N — set window.cursor.
+  tags: [source, window, anchored, tui-builder]
+  body: |
+    Makes the source an [AnchoredSource](/contracts/anchored-source.md).
+    Vocabulary: [anchored](/glossary/anchored.md), [cursor](/glossary/cursor.md),
+    [patch](/glossary/patch.md). Often displayed in an
+    [eventlog](/components/eventlog.md).
+  embed:
+    - {file: docs/reference/sources.md, heading: "### Anchored windows", as: Reference}
+
+- id: source-features/find
+  type: Source Feature
+  title: find
+  description: Lets / search with n and N ask the source where the next match is, instead of searching only the items loaded.
+  tags: [source, window, search, tui-builder]
+  body: |
+    Part of [window](/source-features/window.md).
+  embed:
+    - {file: docs/reference/sources.md, heading: "### `find`", as: Reference}
+
+- id: source-features/growing
+  type: Source Feature
+  title: growing
+  description: Marks a window as gaining items at its end while a condition on another source holds, polling its newest end every follow_every.
+  tags: [source, window, growing, tui-builder]
+  body: |
+    Part of [window](/source-features/window.md). tuilib's matching terms:
+    [Growing](tuilib-kb:glossary/growing.md), [Follow](tuilib-kb:glossary/follow.md),
+    [Probe](tuilib-kb:glossary/probe.md). `refresh:` can't be combined with it
+    ([lifecycle](/contracts/lifecycle.md)).
+  embed:
+    - {file: docs/reference/sources.md, heading: "### Growing", skip: ["#### Filter rules"], as: Reference}
+
+- id: source-features/filter-rules
+  type: Source Feature
+  title: Window filter rules (filter_ops)
+  description: Declares once how an API filters every field (Django-style name__icontains, year__gte), instead of listing each filter.
+  tags: [source, window, filter, tui-builder]
+  body: |
+    Part of [window](/source-features/window.md). Each
+    [comparison](/glossary/comparison.md) in the user's filter is sent as the
+    param these rules name. The filter grammar itself is tuilib's
+    [pkg/query](tuilib-kb:packages/pkg-query.md).
+  embed:
+    - {file: docs/reference/sources.md, heading: "#### Filter rules", as: Reference}
+
+- id: source-features/resume
+  type: Source Feature
+  title: resume
+  description: Reconnects a dropped stream from the last line's timestamp, without missing or repeating lines.
+  tags: [source, streaming, resume, tui-builder]
+  body: |
+    Built on tuilib's [pkg/resume](tuilib-kb:packages/pkg-resume.md), whose package
+    documentation explains the second-granularity problem with Kubernetes pod logs.
+  embed:
+    - {file: docs/reference/sources.md, heading: "## `resume`", as: Reference}
+
+- id: source-features/leaf-cache
+  type: Source Feature
+  title: cache (leaf field)
+  description: Memoises a leaf's fetches keyed on its bound parameter values, so sweeping a cursor over rows already visited doesn't refetch them.
+  tags: [source, cache, tui-builder]
+  body: |
+    Not to be confused with the [cache operator](/operators/cache.md), which
+    holds one snapshot of an upstream for a TTL. Most useful under
+    [on_cursor](/components/on-cursor.md) and [join](/operators/join.md).
+  embed:
+    - {file: docs/reference/sources.md, heading: "## `cache`", as: Reference}
+
+# ============================================================ tui-builder: operators
+
+- id: operators/overview
+  type: Concept
+  title: Pipelines and operators
+  description: Operator entries live in the same data.sources map as leaves and transform one or more upstream entries; components and wrangl address them by name exactly like leaves.
+  tags: [pipeline, operator, data-layer, tui-builder]
+  body: |
+    Vocabulary: [pipeline](/glossary/pipeline.md),
+    [operator](/glossary/operator.md), [pipe](/glossary/pipe.md).
+    The implementation is [internal/pipeline](/packages/internal-pipeline.md);
+    operator expressions are [expr-lang](/templating/expressions.md). To add one,
+    follow [adding a pipeline operator](/playbooks/add-pipeline-operator.md).
+    The operator showroom example is [filter_demo](/examples/filter_demo.md).
+  embed:
+    - {file: AGENTS.md, heading: "## Pipelines: named, addressable data over sources", as: "Pipelines (AGENTS.md)"}
+    - {file: docs/reference/pipelines.md, heading: "# Pipelines", skip: ["## Fields shared by operators", "## `passthrough`", "## `filter`", "## `project`", "## `derive`", "## `sort`", "## `union`", "## `compose`", "## `join`", "## `cache`", "## Parameters", "## `pipe`"], as: Pipelines reference}
+
+- id: operators/shared-fields
+  type: Schema Reference
+  title: Fields shared by operators
+  description: type, from, parameters and pipe.
+  tags: [schema, operator, tui-builder]
+  body: |
+    See [pipelines and operators](/operators/overview.md).
+  embed:
+    - {file: docs/reference/pipelines.md, heading: "## Fields shared by operators", as: Reference}
+
+- id: operators/passthrough
+  type: Pipeline Operator
+  title: passthrough operator
+  description: Delegates unchanged; a stable public name in front of an entry you expect to swap, and the carrier for a pipe chain.
+  tags: [operator, tui-builder]
+  kind_ref: {category: source, name: passthrough}
+  body: |
+    Written as `type: passthrough` with `from:`. See [pipe](/operators/pipe.md).
+  embed:
+    - {file: docs/reference/pipelines.md, heading: "## `passthrough`", as: Reference}
+
+- id: operators/filter
+  type: Pipeline Operator
+  title: filter operator
+  description: Keeps items for which the where expression is true; on a stream, drops events that don't match.
+  tags: [operator, expression, tui-builder]
+  kind_ref: {category: source, name: filter}
+  body: |
+    `where:` is an [expression](/templating/expressions.md). The implementation
+    `internal/pipeline/filter.go` is the template for transform-hook operators
+    ([adding an operator](/playbooks/add-pipeline-operator.md)).
+  embed:
+    - {file: docs/reference/pipelines.md, heading: "## `filter`", as: Reference}
+
+- id: operators/project
+  type: Pipeline Operator
+  title: project operator
+  description: Rebuilds each item with only the keys in keep, where each value is an expression, so one entry can rename, flatten and compute.
+  tags: [operator, expression, tui-builder]
+  kind_ref: {category: source, name: project}
+  body: |
+    Values are [expressions](/templating/expressions.md). Compare [derive](/operators/derive.md), which keeps every original field.
+  embed:
+    - {file: docs/reference/pipelines.md, heading: "## `project`", as: Reference}
+
+- id: operators/derive
+  type: Pipeline Operator
+  title: derive operator
+  description: Copies each item and adds the computed fields; every original field survives.
+  tags: [operator, expression, tui-builder]
+  kind_ref: {category: source, name: derive}
+  body: |
+    Values are [expressions](/templating/expressions.md). Compare [project](/operators/project.md).
+  embed:
+    - {file: docs/reference/pipelines.md, heading: "## `derive`", as: Reference}
+
+- id: operators/sort
+  type: Pipeline Operator
+  title: sort operator
+  description: Reorders a list by a key expression, stable on ties, with typed comparison rules.
+  tags: [operator, expression, tui-builder]
+  kind_ref: {category: source, name: sort}
+  body: |
+    Snapshot-only, so it doesn't stream ([StreamingSource](/contracts/streaming-source.md)). `by:` is an [expression](/templating/expressions.md).
+  embed:
+    - {file: docs/reference/pipelines.md, heading: "## `sort`", as: Reference}
+
+- id: operators/union
+  type: Pipeline Operator
+  title: union operator
+  description: Concatenates several entries' lists into one, tagging each row with where it came from; children can be operators as well as leaves.
+  tags: [operator, tui-builder]
+  kind_ref: {category: source, name: union}
+  body: |
+    The operator form of the [merge source](/source-kinds/merge.md), preferred in new configs.
+  embed:
+    - {file: docs/reference/pipelines.md, heading: "## `union`", as: Reference}
+
+- id: operators/compose
+  type: Pipeline Operator
+  title: compose operator
+  description: Bundles several entries into one object, one key per entry, fetched in parallel.
+  tags: [operator, tui-builder]
+  kind_ref: {category: source, name: compose}
+  body: |
+    Snapshot-only, with a custom source implementation ([adding an operator](/playbooks/add-pipeline-operator.md)).
+  embed:
+    - {file: docs/reference/pipelines.md, heading: "## `compose`", as: Reference}
+
+- id: operators/join
+  type: Pipeline Operator
+  title: join operator
+  description: For each driver row, runs lookup sources with parameters computed from the row and attaches the results, in parallel and cached by parameter values.
+  tags: [operator, parameters, tui-builder]
+  kind_ref: {category: source, name: join}
+  body: |
+    Lookups are ordinary sources with [parameters](/source-features/parameters.md);
+    `on:` computes their [arguments](/glossary/argument.md) with
+    [expressions](/templating/expressions.md). `Config.Validate` enforces the
+    join-lookup constraints ([tracing a field](/playbooks/trace-yaml-field-to-pixels.md)).
+  embed:
+    - {file: docs/reference/pipelines.md, heading: "## `join`", as: Reference}
+
+- id: operators/cache
+  type: Pipeline Operator
+  title: cache operator
+  description: Holds one snapshot of an upstream entry for a TTL, so several consumers within the window cause one fetch; errors aren't cached.
+  tags: [operator, cache, tui-builder]
+  kind_ref: {category: source, name: cache}
+  body: |
+    For per-parameter memoisation on a leaf, use the [cache field](/source-features/leaf-cache.md).
+    `internal/pipeline/cache.go` is the template for custom-source operators
+    ([adding an operator](/playbooks/add-pipeline-operator.md)).
+  embed:
+    - {file: docs/reference/pipelines.md, heading: "## `cache`", as: Reference}
+
+- id: operators/operator-parameters
+  type: Source Feature
+  title: Operator parameters
+  description: Operators declare their own typed parameters, visible in their expressions as params.NAME and not forwarded upstream.
+  tags: [operator, parameters, tui-builder]
+  body: |
+    Same field vocabulary as [source parameters](/source-features/parameters.md).
+    `wrangl --param` fills an operator's parameter when it declares one, and otherwise falls
+    through to the underlying leaf's ([overview](/overview.md)).
+  embed:
+    - {file: docs/reference/pipelines.md, heading: "## Parameters", as: Reference}
+
+- id: operators/pipe
+  type: Pipeline Operator
+  title: pipe chains
+  description: An inline chain of single-input stages on an entry, which ExpandSourcesPipe desugars into hidden named pipelines.
+  tags: [operator, pipe, tui-builder]
+  body: |
+    Vocabulary: [pipe](/glossary/pipe.md). The hidden intermediates have names
+    starting with `_`; `wrangl --list --all` shows them ([wrangl](/docs/cli/wrangl.md)).
+    See the [inline_pipe_demo](/examples/inline_pipe_demo.md) example.
+  embed:
+    - {file: docs/reference/pipelines.md, heading: "## `pipe`", as: Reference}
+
+# ============================================================ tui-builder: components
+
+- id: components/overview
+  type: Concept
+  title: Components
+  description: Panes on a screen, keyed by name under tui.components; each is static, holding YAML content, or bound to a source by name.
+  tags: [component, tui-builder]
+  body: |
+    Vocabulary: [component](/glossary/component.md),
+    [input field](/glossary/input-field.md),
+    [focused row](/glossary/focused-row.md). Each kind is a thin mapping onto a
+    tuilib component ([rule 2](/rules/rule-2-tui-builder-code-is-a-thin-wrapper.md)),
+    built in [internal/build](/packages/internal-build.md). To add a kind, follow
+    [adding a component type](/playbooks/add-component-type.md). The narrative
+    guide is [components](/docs/guide/components.md).
+  embed:
+    - {file: docs/reference/components.md, heading: "# Components", skip: ["## Common fields", "## `list`", "## `table`", "## `logview`", "## `textview`", "## `tree`", "## `inspector`", "## `eventlog`", "## `input`", "## `menu`", "## `activity`", "## Color rules", "## `colors`", "## `on_cursor`", "## `on_input`"], as: Reference}
+
+- id: components/common-fields
+  type: Schema Reference
+  title: Common component fields
+  description: type, title, source, colors, color_rules, filter and search settings, initial state, marking, activity, on_cursor and on_input.
+  tags: [schema, component, tui-builder]
+  body: |
+    See [components](/components/overview.md).
+  embed:
+    - {file: docs/reference/components.md, heading: "## Common fields", as: Reference}
+
+- id: components/list
+  type: Component Kind
+  title: list component
+  description: One string per row.
+  tags: [component, tui-builder]
+  kind_ref: {category: component, name: list}
+  body: |
+    Renders with tuilib's [pkg/list](tuilib-kb:packages/pkg-list.md). Lists don't stream yet ([limitation](/limitations/list-streaming.md)).
+  embed:
+    - {file: docs/reference/components.md, heading: "## `list`", as: Reference}
+
+- id: components/table
+  type: Component Kind
+  title: table component
+  description: Rows and columns, with sorting, filtering and horizontal scroll.
+  tags: [component, tui-builder]
+  kind_ref: {category: component, name: table}
+  body: |
+    Renders with tuilib's [pkg/table](tuilib-kb:packages/pkg-table.md). Columns and inline
+    metrics have their own concepts: [columns](/components/table-columns.md),
+    [metrics](/components/metrics.md). Bound to a
+    [windowed source](/contracts/windowed-source.md), it is driven through a
+    tuilib [pkg/source](tuilib-kb:packages/pkg-source.md) coordinator.
+  embed:
+    - {file: docs/reference/components.md, heading: "## `table`", skip: ["### Columns", "### Metrics"], as: Reference}
+
+- id: components/table-columns
+  type: Schema Reference
+  title: Table columns
+  description: title, value, width, flex, alignment, sorting, hidden and distinct columns, color rules, bold and metric.
+  tags: [schema, component, table, tui-builder]
+  body: |
+    Part of the [table](/components/table.md). `value:` is a
+    [dot-path](/templating/dot-paths.md); colouring uses
+    [color rules](/components/color-rules.md). The ranking and styling of
+    columns tui-builder generates is in [internal/columns](/packages/internal-columns.md).
+  embed:
+    - {file: docs/reference/components.md, heading: "### Columns", as: Reference}
+
+- id: components/metrics
+  type: Component Feature
+  title: Metrics (badge, ratio, bar, spark)
+  description: metric on a table column or inspector field draws a small inline summary instead of text.
+  tags: [component, metrics, tui-builder]
+  body: |
+    Renders with tuilib's [pkg/metrics](tuilib-kb:packages/pkg-metrics.md). See the [metrics](/examples/metrics.md) example.
+  embed:
+    - {file: docs/reference/components.md, heading: "### Metrics", as: Reference}
+
+- id: components/logview
+  type: Component Kind
+  title: logview component
+  description: Lines appended over time, with search and an optional filter mode — the natural target for streaming sources.
+  tags: [component, streaming, tui-builder]
+  kind_ref: {category: component, name: logview}
+  body: |
+    Renders with tuilib's [pkg/logview](tuilib-kb:packages/pkg-logview.md). For paged timelines use an [eventlog](/components/eventlog.md).
+  embed:
+    - {file: docs/reference/components.md, heading: "## `logview`", as: Reference}
+
+- id: components/textview
+  type: Component Kind
+  title: textview component
+  description: One block of text, replaced on each fetch, for help panes, command output and documents.
+  tags: [component, tui-builder]
+  kind_ref: {category: component, name: textview}
+  body: |
+    Renders with tuilib's [pkg/textview](tuilib-kb:packages/pkg-textview.md).
+  embed:
+    - {file: docs/reference/components.md, heading: "## `textview`", as: Reference}
+
+- id: components/tree
+  type: Component Kind
+  title: tree component
+  description: A hierarchy with expand and collapse; static trees declare root, source-bound trees build nodes from the data.
+  tags: [component, tui-builder]
+  kind_ref: {category: component, name: tree}
+  body: |
+    Renders with tuilib's [pkg/tree](tuilib-kb:packages/pkg-tree.md). See the [tree limitation](/limitations/tree-streaming-tree-data-binding.md).
+  embed:
+    - {file: docs/reference/components.md, heading: "## `tree`", as: Reference}
+
+- id: components/inspector
+  type: Component Kind
+  title: inspector component
+  description: Label/value pairs for one record, with nested groups that expand.
+  tags: [component, tui-builder]
+  kind_ref: {category: component, name: inspector}
+  body: |
+    Renders with tuilib's [pkg/inspector](tuilib-kb:packages/pkg-inspector.md). Fields can carry [metrics](/components/metrics.md).
+  embed:
+    - {file: docs/reference/components.md, heading: "## `inspector`", as: Reference}
+
+- id: components/eventlog
+  type: Component Kind
+  title: eventlog component
+  description: A timeline of events or lines read in pages from a source too large to hold, each item drawn as the lines of its text.
+  tags: [component, remote-data, tui-builder]
+  kind_ref: {category: component, name: eventlog}
+  body: |
+    Renders with tuilib's [pkg/eventlog](tuilib-kb:packages/pkg-eventlog.md) (tuilib glossary:
+    [Eventlog](tuilib-kb:glossary/eventlog.md)), usually over an
+    [anchored window](/source-features/anchored-windows.md).
+  embed:
+    - {file: docs/reference/components.md, heading: "## `eventlog`", as: Reference}
+
+- id: components/input
+  type: Component Kind
+  title: input component
+  description: A one-line text field whose committed value other components read as ${input.NAME}.
+  tags: [component, input, tui-builder]
+  kind_ref: {category: component, name: input}
+  body: |
+    Vocabulary: [input field](/glossary/input-field.md), not to be confused with an
+    action [input](/glossary/input.md). Read by [on_input](/components/on-input.md).
+    Renders with tuilib's [pkg/input](tuilib-kb:packages/pkg-input.md).
+  embed:
+    - {file: docs/reference/components.md, heading: "## `input`", as: Reference}
+
+- id: components/menu
+  type: Component Kind
+  title: menu component
+  description: A grouped list of screens to open, for configs with more sections than tabs can hold.
+  tags: [component, navigation, tui-builder]
+  kind_ref: {category: component, name: menu}
+  body: |
+    Vocabulary: [menu](/glossary/menu.md) (not the action menu). Renders with
+    tuilib's [pkg/menu](tuilib-kb:packages/pkg-menu.md); tuilib's
+    [rule 36](tuilib-kb:rules/rule-36-for-a-set-of-places-to-go.md) is the library-side guidance.
+  embed:
+    - {file: docs/reference/components.md, heading: "## `menu`", as: Reference}
+
+- id: components/activity
+  type: Component Feature
+  title: activity (row spinners)
+  description: Shows a spinner on the rows being worked on according to the data, re-evaluated on every fetch; the server is the source of truth.
+  tags: [component, activity, tui-builder]
+  body: |
+    Built on tuilib's [pkg/activity](tuilib-kb:packages/pkg-activity.md); the vocabulary is
+    tuilib's [row activity](tuilib-kb:glossary/activity.md) section ([busy](tuilib-kb:glossary/busy.md),
+    [settled](tuilib-kb:glossary/settled.md), [claim](tuilib-kb:glossary/claim.md)). Actions can
+    [claim](/actions/claims.md) rows so they spin before the next poll.
+  embed:
+    - {file: docs/reference/components.md, heading: "## `activity`", as: Reference}
+
+- id: components/color-rules
+  type: Component Feature
+  title: Color rules
+  description: Ordered matcher/colour pairs; the first match colours the text, and the selected-row background passes through.
+  tags: [component, color, tui-builder]
+  body: |
+    Colour values are in [colour values](/templating/color-values.md). Coloured
+    values must be stripped of ANSI before they become a selection
+    ([rule 5](/rules/rule-5-always-strip-ansi-when-capturing-selection.md)).
+  embed:
+    - {file: docs/reference/components.md, heading: "## Color rules", as: Reference}
+
+- id: components/colors
+  type: Component Feature
+  title: colors (per-component overrides)
+  description: Overrides individual theme colours on one component; theme:<token> values follow the palette as themes cycle.
+  tags: [component, color, theme, tui-builder]
+  body: |
+    See [colour values](/templating/color-values.md) and [palette](/glossary/palette.md).
+  embed:
+    - {file: docs/reference/components.md, heading: "## `colors`", as: Reference}
+
+- id: components/on-cursor
+  type: Component Feature
+  title: on_cursor
+  description: Refetches a component's source whenever another component's cursor moves, binding the driver's focused row into the source's parameters.
+  tags: [component, cursor, parameters, tui-builder]
+  body: |
+    The "table on top, detail below" pattern. Tokens are `${cursor…}`
+    ([tokens](/templating/tokens.md)); vocabulary [focused row](/glossary/focused-row.md).
+    Fetch ordering under fast cursor movement is model-checked in
+    [the formal model](/testing/formal-model.md).
+  embed:
+    - {file: docs/reference/components.md, heading: "## `on_cursor`", as: Reference}
+
+- id: components/on-input
+  type: Component Feature
+  title: on_input
+  description: Refetches a component's source when an input on the same screen commits, binding the input values into the source's parameters.
+  tags: [component, input, parameters, tui-builder]
+  body: |
+    See [input component](/components/input.md) and [the formal model](/testing/formal-model.md).
+  embed:
+    - {file: docs/reference/components.md, heading: "## `on_input`", as: Reference}
+
+# ============================================================ tui-builder: config blocks
+
+- id: config/overview
+  type: Schema Reference
+  title: Config top level
+  description: A config has four top-level blocks — data (read by both binaries), tui (read only by tui-builder), actions (the write side) and app.
+  tags: [schema, config, tui-builder]
+  body: |
+    Parsed by [internal/config](/packages/internal-config.md) with
+    [yaml.v3](/external/yaml-v3.md). How a field travels from YAML to the screen is in
+    [tracing a field](/playbooks/trace-yaml-field-to-pixels.md).
+  embed:
+    - {file: docs/reference/app.md, heading: "# App, screens and layout", skip: ["## Top level", "## `app`", "## `tui`", "## Layout nodes"], as: Introduction}
+    - {file: docs/reference/app.md, heading: "## Top level", as: Reference}
+
+- id: config/app-block
+  type: Schema Reference
+  title: app block
+  description: Shell settings — title, palette (theme), surface, colours, glyphs, borders, shell keys, mouse, output console, keys, prompts and env.
+  tags: [schema, config, app, tui-builder]
+  body: |
+    Sub-blocks: [glyphs](/config/app-glyphs.md), [borders](/config/app-borders.md),
+    [output](/config/app-output.md), [keys](/config/app-keys.md),
+    [shell keys](/config/shell-keys.md), [prompts](/config/app-prompts.md),
+    [env](/config/app-env.md). `theme:` picks a [palette](/glossary/palette.md)
+    and `surface:` a [surface](/glossary/surface.md); both are passed through to
+    tuilib's [app shell](tuilib-kb:packages/pkg-app.md).
+  embed:
+    - {file: docs/reference/app.md, heading: "## `app`", skip: ["### `app.glyphs`", "### `app.borders`", "### `app.output`", "### `app.keys`", "### Shell keys", "### `app.prompts`", "### `app.env`"], as: Reference}
+
+- id: config/app-glyphs
+  type: Schema Reference
+  title: app.glyphs
+  description: Overrides tuilib's default single-character marks (cursor, mark, expand arrows, scrollbar, sort indicators, …) everywhere.
+  tags: [schema, config, app, glyphs, tui-builder]
+  body: |
+    Maps onto tuilib's [pkg/glyph](tuilib-kb:packages/pkg-glyph.md).
+  embed:
+    - {file: docs/reference/app.md, heading: "### `app.glyphs`", as: Reference}
+
+- id: config/app-borders
+  type: Schema Reference
+  title: app.borders
+  description: Line shapes for the outlined surface (active, inactive, overlay) and slot brackets on every surface.
+  tags: [schema, config, app, surface, tui-builder]
+  body: |
+    See tuilib's [Outlined](tuilib-kb:glossary/outlined.md) and [pkg/surface](tuilib-kb:packages/pkg-surface.md).
+  embed:
+    - {file: docs/reference/app.md, heading: "### `app.borders`", as: Reference}
+
+- id: config/app-output
+  type: Schema Reference
+  title: app.output
+  description: Settings for the output console — record limit and export directory.
+  tags: [schema, config, app, output, tui-builder]
+  body: |
+    The console is tuilib's [pkg/output](tuilib-kb:packages/pkg-output.md). Routing failures there
+    instead of to a modal is a recorded lesson
+    ([anti-pattern](/anti-patterns/blocking-modals-for-things-the-user-should.md)).
+  embed:
+    - {file: docs/reference/app.md, heading: "### `app.output`", as: Reference}
+
+- id: config/app-keys
+  type: Schema Reference
+  title: app.keys
+  description: Remaps navigation keys in every list, table and tree by binding name; there are no per-component keymaps.
+  tags: [schema, config, keys, tui-builder]
+  body: |
+    Maps onto tuilib's `Options.Keys` ([rule 26](tuilib-kb:rules/rule-26-override-component-keybindings-via-options-keys.md)).
+  embed:
+    - {file: docs/reference/app.md, heading: "### `app.keys`", as: Reference}
+
+- id: config/shell-keys
+  type: Schema Reference
+  title: Shell keys
+  description: The app-wide keys (quit, help, theme, surface, output, actions, suspend), mouse and double-click settings, and their validation rules.
+  tags: [schema, config, keys, tui-builder]
+  body: |
+    The shell is tuilib's [app shell](tuilib-kb:docs/guide/app-shell.md). Keys reserved inside the
+    action menu are listed in [reserved keys](/actions/reserved-keys.md).
+  embed:
+    - {file: docs/reference/app.md, heading: "### Shell keys", as: Reference}
+
+- id: config/app-prompts
+  type: Schema Reference
+  title: app.prompts
+  description: An ordered list of fields collected in a form before the first screen renders, each written to an environment variable.
+  tags: [schema, config, env, prompts, tui-builder]
+  body: |
+    Prompts run before `${env.*}` substitution, which is why substitution can't live inside
+    `Load` ([rule 3b](/rules/rule-3b-env-resolution-lives-in-the-data-layer.md)).
+    Prompt fields share their vocabulary with [action inputs](/actions/inputs.md).
+  embed:
+    - {file: docs/reference/app.md, heading: "### `app.prompts`", as: Reference}
+
+- id: config/app-env
+  type: Schema Reference
+  title: app.env
+  description: Declares the environment variables a config reads, so a missing one fails at load; values can come from a file or a command.
+  tags: [schema, config, env, tui-builder]
+  body: |
+    Applies to `wrangl` too. Substitution is described in
+    [rule 3b](/rules/rule-3b-env-resolution-lives-in-the-data-layer.md) and
+    [tokens](/templating/tokens.md).
+  embed:
+    - {file: docs/reference/app.md, heading: "### `app.env`", as: Reference}
+
+- id: config/tui-block
+  type: Schema Reference
+  title: tui block
+  description: components, plus exactly one of screen or screens (with initial).
+  tags: [schema, config, tui-builder]
+  body: |
+    See [screens](/config/screens.md), [tabs](/config/tabs.md),
+    [layout nodes](/config/layout-nodes.md) and [components](/components/overview.md).
+  embed:
+    - {file: docs/reference/app.md, heading: "## `tui`", skip: ["### Screens", "### Tabs"], as: Reference}
+
+- id: config/screens
+  type: Schema Reference
+  title: Screens
+  description: Named screens with a title, a layout or tabs, and action bindings; each component is placed at most once per screen.
+  tags: [schema, config, screens, navigation, tui-builder]
+  body: |
+    Each screen is a tui-builder [internal/screen](/packages/internal-screen.md)
+    model pushed onto tuilib's [screen stack](tuilib-kb:docs/guide/screens.md). Screens are opened
+    by [push actions](/actions/push-actions.md) and the [menu](/components/menu.md).
+  embed:
+    - {file: docs/reference/app.md, heading: "### Screens", as: Reference}
+
+- id: config/tabs
+  type: Schema Reference
+  title: Tabs
+  description: A screen can hold tabs instead of one layout; each tab is a small screen with a label, layout and actions.
+  tags: [schema, config, tabs, tui-builder]
+  body: |
+    Tabs are tuilib's [pkg/tab](tuilib-kb:packages/pkg-tab.md), which never touches the screen stack.
+  embed:
+    - {file: docs/reference/app.md, heading: "### Tabs", as: Reference}
+
+- id: config/layout-nodes
+  type: Schema Reference
+  title: Layout nodes
+  description: A node is exactly one of vstack, hstack, zstack or component; stack items carry flex or fixed sizing.
+  tags: [schema, config, layout, tui-builder]
+  body: |
+    A tagged union in [internal/config](/packages/internal-config.md), built into
+    tuilib [pkg/layout](tuilib-kb:packages/pkg-layout.md) nodes by
+    [internal/build](/packages/internal-build.md). tuilib's guidance is
+    [rule 2](tuilib-kb:rules/rule-2-describe-layout-declaratively-not-with-m-h.md): no size arithmetic.
+  embed:
+    - {file: docs/reference/app.md, heading: "## Layout nodes", as: Reference}
+
+# ============================================================ tui-builder: actions
+
+- id: actions/overview
+  type: Concept
+  title: Actions
+  description: The write side — named units of work in the top-level actions map, kept out of data.sources because sources are re-fetched on a timer and on r.
+  tags: [action, write-side, tui-builder]
+  body: |
+    Vocabulary: [action](/glossary/action.md), [input](/glossary/input.md),
+    [binding](/glossary/binding.md), [action group](/glossary/action-group.md).
+    [internal/action](/packages/internal-action.md) resolves an action and
+    normalises its result. It does not run exec actions; the TUI runs those through tuilib's
+    [pkg/runner](tuilib-kb:packages/pkg-runner.md). Kinds: [exec](/actions/exec-actions.md),
+    [http](/actions/http-actions.md), [push](/actions/push-actions.md).
+    `wrangl --list-actions` and `--describe-action` inspect actions without running them.
+    The narrative guide is [actions](/docs/guide/actions.md).
+  embed:
+    - {file: docs/reference/actions.md, heading: "# Actions", skip: ["## Action fields", "## Extending presets", "## Claims", "## Inputs", "## Bindings", "## Push actions"], as: Reference}
+    - {file: docs/guide/actions.md, heading: "## The action menu", as: The action menu}
+    - {file: docs/guide/actions.md, heading: "## Kinds", as: Kinds}
+
+- id: actions/action-fields
+  type: Schema Reference
+  title: Action fields
+  description: type, description, inputs, run or request fields, extends, timeout, push, success/message/error_message, multi, exclusive and claim.
+  tags: [schema, action, tui-builder]
+  body: |
+    See [actions](/actions/overview.md).
+  embed:
+    - {file: docs/reference/actions.md, heading: "## Action fields", as: Reference}
+
+- id: actions/exec-actions
+  type: Action Kind
+  title: exec actions
+  description: The default action kind — runs an argv (no shell unless you write sh -c) and succeeds on exit code 0.
+  tags: [action, exec, tui-builder]
+  kind_ref: {category: action, name: exec}
+  body: |
+    Run through tuilib's [runner.CaptureWith](tuilib-kb:packages/pkg-runner.md), so output
+    streams into the [output console](/config/app-output.md). Hand-rolled
+    capture was a recorded [anti-pattern](/anti-patterns/hand-rolling-subprocess-capture.md).
+    Only `${inputs.*}`, `${env.*}` and `${body.*}` are substituted in argv, so shell syntax like
+    `${PAGER:-less}` survives ([anti-pattern](/anti-patterns/eating-every-during-substitution.md)).
+  embed:
+    - {file: docs/guide/actions.md, heading: "## Where results go", as: Where results go}
+    - {file: docs/guide/actions.md, heading: "## Interactive commands", as: Interactive commands}
+
+- id: actions/http-actions
+  type: Action Kind
+  title: http actions
+  description: An action that sends a request to url and succeeds on a status below 400.
+  tags: [action, http, tui-builder]
+  kind_ref: {category: action, name: http}
+  body: |
+    Can [extend a preset](/actions/extending-presets.md) shared with the API's
+    sources. `error_message: ${body.message}` surfaces the API's own reason
+    ([tokens](/templating/tokens.md)). See the
+    [action_http_argocd](/examples/action_http_argocd.md) example.
+  embed:
+    - {file: docs/guide/actions.md, heading: "## Calling an API", as: Calling an API}
+
+- id: actions/push-actions
+  type: Action Kind
+  title: push actions
+  description: Opens another screen from tui.screens, carrying the focused row along; navigation, so no inputs, output or exclusivity.
+  tags: [action, navigation, tui-builder]
+  kind_ref: {category: action, name: push}
+  body: |
+    `${selection.*}` tokens in the pushed screen are substituted at push time
+    ([rule 4](/rules/rule-4-selection-substitution-happens-at-push-time-not.md)),
+    with ANSI stripped ([rule 5](/rules/rule-5-always-strip-ansi-when-capturing-selection.md)).
+  embed:
+    - {file: docs/reference/actions.md, heading: "## Push actions", as: Reference}
+    - {file: docs/guide/actions.md, heading: "## Drill down with push", as: Drill down with push}
+
+- id: actions/extending-presets
+  type: Schema Reference
+  title: Actions extending presets
+  description: An http action can extend the same preset its API's sources do, so reads and writes share one base URL and one auth.
+  tags: [schema, action, preset, tui-builder]
+  body: |
+    See [presets](/source-features/presets.md).
+  embed:
+    - {file: docs/reference/actions.md, heading: "## Extending presets", as: Reference}
+
+- id: actions/claims
+  type: Schema Reference
+  title: Claims
+  description: An action's claim makes the targeted rows spin as soon as it runs, covering the gap until the next poll reports them busy.
+  tags: [schema, action, activity, tui-builder]
+  body: |
+    Works with the [activity](/components/activity.md) component feature. tuilib's
+    vocabulary: [Claim](tuilib-kb:glossary/claim.md), [Confirm](tuilib-kb:glossary/confirm-a-claim.md),
+    [Retire](tuilib-kb:glossary/retire-a-claim.md), [Retract](tuilib-kb:glossary/retract-a-claim.md).
+  embed:
+    - {file: docs/reference/actions.md, heading: "## Claims", as: Reference}
+
+- id: actions/inputs
+  type: Schema Reference
+  title: Action inputs
+  description: Typed slots an action needs filled, by its binding or in a generated form; boot prompts share the vocabulary.
+  tags: [schema, action, input, form, tui-builder]
+  body: |
+    Vocabulary: [input](/glossary/input.md). Missing inputs are collected with tuilib's
+    [pkg/form](tuilib-kb:packages/pkg-form.md). Referenced as `${inputs.NAME}`
+    ([tokens](/templating/tokens.md)).
+  embed:
+    - {file: docs/reference/actions.md, heading: "## Inputs", as: Reference}
+
+- id: actions/bindings
+  type: Schema Reference
+  title: Bindings
+  description: A screen's actions list ties registry actions (or inline ones) to keys and to focused or marked rows.
+  tags: [schema, action, binding, tui-builder]
+  body: |
+    Vocabulary: [binding](/glossary/binding.md), [action group](/glossary/action-group.md).
+    See [confirm](/actions/confirm.md) and [reserved keys](/actions/reserved-keys.md).
+    Action argv substitutes at dispatch time, so the current selection wins
+    ([rule 4](/rules/rule-4-selection-substitution-happens-at-push-time-not.md)).
+  embed:
+    - {file: docs/reference/actions.md, heading: "## Bindings", skip: ["### `confirm`", "### Reserved keys"], as: Reference}
+
+- id: actions/confirm
+  type: Schema Reference
+  title: Binding confirm
+  description: A confirm message (or map with a default button) shown before an action runs.
+  tags: [schema, action, modal, tui-builder]
+  body: |
+    Rendered with tuilib's [pkg/confirm](tuilib-kb:packages/pkg-confirm.md), hosted as a modal ([rule 6](/rules/rule-6-modals-are-state-in-model-rendered-via.md)).
+  embed:
+    - {file: docs/reference/actions.md, heading: "### `confirm`", as: Reference}
+
+- id: actions/reserved-keys
+  type: Schema Reference
+  title: Reserved keys in the action menu
+  description: Keys a binding can't use as a shortcut because the action menu or shell handles them first.
+  tags: [schema, action, keys, tui-builder]
+  body: |
+    tuilib's key vocabulary is in [keys reference](tuilib-kb:docs/reference/keys.md) and [rule 25](tuilib-kb:rules/rule-25-reserve-arrows-hjkl-for-scroll-library-wide.md).
+  embed:
+    - {file: docs/reference/actions.md, heading: "### Reserved keys", as: Reference}
+
+# ============================================================ tui-builder: templating
+
+- id: templating/overview
+  type: Concept
+  title: Templating, paths and expressions
+  description: The four small languages in the schema — tokens, dot-paths, expressions and colour values (plus durations).
+  tags: [templating, tui-builder]
+  body: |
+    Concepts: [tokens](/templating/tokens.md), [dot-paths](/templating/dot-paths.md),
+    [expressions](/templating/expressions.md), [colour values](/templating/color-values.md),
+    [durations](/templating/durations.md). The narrative guide is
+    [templating](/docs/guide/templating.md).
+  embed:
+    - {file: docs/reference/templating.md, heading: "# Templating, paths and expressions", skip: ["## Tokens", "## Dot-paths", "## Expressions", "## Color values", "## Durations"], as: Reference}
+    - {file: docs/guide/templating.md, heading: "## The namespaces", as: The namespaces}
+
+- id: templating/tokens
+  type: Template Language
+  title: Tokens
+  description: ${namespace.key} placeholders (env, params, selection, cursor, inputs, body, window, input) resolved at set moments.
+  tags: [templating, tokens, tui-builder]
+  body: |
+    Vocabulary: [token](/glossary/token.md). When each namespace resolves is a
+    deliberate design choice: `${env.*}` once over the whole config
+    ([rule 3b](/rules/rule-3b-env-resolution-lives-in-the-data-layer.md)),
+    `${selection.*}` at push time ([rule 4](/rules/rule-4-selection-substitution-happens-at-push-time-not.md)).
+  embed:
+    - {file: docs/reference/templating.md, heading: "## Tokens", as: Reference}
+
+- id: templating/dot-paths
+  type: Template Language
+  title: Dot-paths
+  description: Paths that walk into parsed data (metadata.name, items.0.status); a missing key gives an empty result rather than an error.
+  tags: [templating, paths, tui-builder]
+  body: |
+    Used by `root:`, column `value:` and many other fields. The commonest cause of "nothing appears" is a path that plucks `""` ([tracing a field](/playbooks/trace-yaml-field-to-pixels.md)).
+  embed:
+    - {file: docs/reference/templating.md, heading: "## Dot-paths", as: Reference}
+
+- id: templating/expressions
+  type: Template Language
+  title: Expressions
+  description: expr-lang expressions used by operators, an action's success, activity.busy_when and window.growing.while.
+  tags: [templating, expression, tui-builder]
+  body: |
+    Implemented by [internal/expr](/packages/internal-expr.md) over
+    [expr-lang](/external/expr-lang.md), with built-ins `now`, `parseTime`, `lower` and `upper`
+    ([overview](/overview.md)).
+  embed:
+    - {file: docs/reference/templating.md, heading: "## Expressions", as: Reference}
+
+- id: templating/color-values
+  type: Template Language
+  title: Colour values
+  description: How colours are written in the schema, including theme:<token> values that follow the palette.
+  tags: [templating, color, tui-builder]
+  body: |
+    Used by [color rules](/components/color-rules.md) and [colors](/components/colors.md).
+  embed:
+    - {file: docs/reference/templating.md, heading: "## Color values", as: Reference}
+
+- id: templating/durations
+  type: Template Language
+  title: Durations
+  description: Go duration strings (250ms, 5s, 1m30s) used by refresh, timeout, ttl, sort_debounce and window.follow_every.
+  tags: [templating, tui-builder]
+  embed:
+    - {file: docs/reference/templating.md, heading: "## Durations", as: Reference}
+
+# ============================================================ tui-builder: playbooks & testing
+
+- id: playbooks/add-component-type
+  type: Playbook
+  title: Add a new component type
+  description: Schema, build helper, layout wrapper, the four screen fan-out points, data binding, example and docs — in that order.
+  tags: [playbook, component, contributing, tui-builder]
+  body: |
+    Touches [internal/config](/packages/internal-config.md),
+    [internal/build](/packages/internal-build.md) and
+    [internal/screen](/packages/internal-screen.md). Follow
+    [rule 2](/rules/rule-2-tui-builder-code-is-a-thin-wrapper.md) for the build
+    helper and [rule 1](/rules/rule-1-yaml-is-the-api-don-t-add.md) before
+    starting at all. `TestReferenceDocumentsEveryField` fails unless the new fields are
+    documented ([agent guidance](/agent-guidance/don-t-write-documentation-files-unless-asked.md)).
+  embed:
+    - {file: AGENTS.md, heading: "## Adding a new component type", as: Steps}
+
+- id: playbooks/add-pipeline-operator
+  type: Playbook
+  title: Add a new pipeline operator
+  description: Schema on cfg.Source, an operator file in internal/pipeline, a Build case, expressions, fake-source tests and docs; wrangl needs nothing.
+  tags: [playbook, operator, contributing, tui-builder]
+  body: |
+    See [pipelines and operators](/operators/overview.md) and the
+    [Source contract](/contracts/source-interface.md).
+  embed:
+    - {file: AGENTS.md, heading: "## Adding a new pipeline operator", as: Steps}
+
+- id: playbooks/add-data-source-type
+  type: Playbook
+  title: Add a new data source type
+  description: One new file in internal/datasource plus a validator and a dispatch case — no screen, binding or build changes.
+  tags: [playbook, source, contributing, tui-builder]
+  body: |
+    See [leaf source kinds](/source-kinds/index.md) and
+    [rule 3](/rules/rule-3-the-source-interface-is-the-universal-contract.md).
+  embed:
+    - {file: AGENTS.md, heading: "## Adding a new data source type", as: Steps}
+
+- id: playbooks/trace-yaml-field-to-pixels
+  type: Playbook
+  title: Trace a YAML field to the screen
+  description: The ten steps from config.Load to tuilib rendering, and how to debug a value that isn't appearing.
+  tags: [playbook, debugging, architecture, tui-builder]
+  body: |
+    When something isn't appearing, walk this chain from both ends. Usually it's a
+    [dot-path](/templating/dot-paths.md) mismatch, a binding mismatch, or a token
+    that didn't resolve. `wrangl <config> <source>` shows exactly what the data layer
+    produces, without the TUI ([wrangl](/docs/cli/wrangl.md)).
+  embed:
+    - {file: AGENTS.md, heading: "## How a YAML field becomes pixels", as: The trace}
+
+- id: testing/testing-strategy
+  type: Testing Practice
+  title: Testing strategy
+  description: Pick the lowest-fidelity test that catches the regression — unit tests for sources and build helpers, the app-shell e2e drain loop, tmux smoke journeys, and the TLA+ model.
+  tags: [testing, tui-builder]
+  body: |
+    See [real-binary smoke verification](/testing/smoke-verification.md) and
+    [the formal model](/testing/formal-model.md).
+  embed:
+    - {file: AGENTS.md, heading: "## Testing", as: Testing (AGENTS.md)}
+
+- id: testing/smoke-verification
+  type: Testing Practice
+  title: Real-binary smoke verification
+  description: task verify:smoke builds the three binaries and drives them in tmux the way a user does, one function per user-facing feature.
+  tags: [testing, verification, tmux, tui-builder]
+  body: |
+    CI runs it as the `smoke` job. The agent-facing instructions are the
+    [verify-tui-builder skill](/agent-skills/verify-tui-builder/SKILL.md) and its
+    [feature notes](/agent-skills/verify-tui-builder/features/README.md).
+    Scripts live in [verify/smoke](https://github.com/jsdrews/tui-builder/tree/{ref}/verify/smoke)
+    and [verify/vtb](https://github.com/jsdrews/tui-builder/tree/{ref}/verify/vtb).
+
+- id: testing/formal-model
+  type: Testing Practice
+  title: Formal model of cursor-driven fetch ordering
+  description: task verify:formal model-checks with TLA+/TLC that an on_cursor or on_input pane ends up showing data for the row the user is on now, whatever order fetches answer in.
+  tags: [testing, formal-methods, tla-plus, tui-builder]
+  body: |
+    CI runs it as the `formal` job, and it passes when each config gives its *expected*
+    result, which today includes a known violation (#141). The model lives in
+    [verify/cursor-fetch-order](/docs/verify/cursor-fetch-order.md). The agent
+    skill is [verify-cursor-fetch-order](/agent-skills/verify-cursor-fetch-order/SKILL.md).
+    It covers [on_cursor](/components/on-cursor.md) and
+    [on_input](/components/on-input.md), using [TLA+](/external/tla-plus.md).
+
+# ============================================================ external
+
+- id: external/tuilib
+  type: External Project
+  title: tuilib
+  description: The Go terminal-UI component library tui-builder's TUI layer is built from; it ships its own knowledge bundle.
+  tags: [external, go, tui, tuilib, dependency]
+  resource: https://github.com/jsdrews/tuilib
+  module: github.com/jsdrews/tuilib
+  extra: {x-okfgen-ownership: external}
+  sources:
+    - {id: tuilib-bundle, resource: "https://github.com/jsdrews/tuilib/blob/{version}/kb/index.md", title: "tuilib knowledge bundle @ {version}"}
+  body: |
+    Not owned by this bundle. tuilib has its own bundle, shipped in its Go module;
+    this stub is the way in.[^tuilib-bundle] tui-builder's `go.mod` requires
+    `github.com/jsdrews/tuilib {version}`, and every tuilib link in this bundle points
+    at that version's edition. The same edition is on disk at
+    `$(go list -m -f '{{.Dir}}' github.com/jsdrews/tuilib)/kb`.
+
+    Start at tuilib's [overview](tuilib-kb:overview.md), then its
+    [rules](tuilib-kb:rules/index.md), [anti-patterns](tuilib-kb:anti-patterns/index.md)
+    and [packages](tuilib-kb:packages/index.md). Its [changelog](tuilib-kb:docs/changelog.md)
+    records every consumer-visible change, which is what to read before bumping the
+    version here.
+
+    **How tui-builder uses it.** Only the TUI layer imports tuilib (the packages are
+    listed under "Imported by" below); the data layer must not, and CI enforces that
+    ([rule 3a](/rules/rule-3a-the-data-layer-tui-layer-boundary-is.md)).
+    [internal/build](/packages/internal-build.md) maps config components onto tuilib
+    components by filling their `Options` and calling `New`
+    ([rule 2](/rules/rule-2-tui-builder-code-is-a-thin-wrapper.md)), and
+    [internal/screen](/packages/internal-screen.md) is one config-driven
+    [screen.Screen](tuilib-kb:packages/pkg-screen.md). tui-builder inherits tuilib's
+    rules through those wrappers; when a wrapper needs to grow, read the tuilib rule
+    for the component first.
+
+    [^tuilib-bundle]: tuilib knowledge bundle @ {version}
+
+- id: external/bubbletea
+  type: External Project
+  title: Bubble Tea
+  description: Charm's Go framework for terminal applications based on The Elm Architecture; tuilib's foundation.
+  tags: [external, go, tui, charmbracelet]
+  resource: https://github.com/charmbracelet/bubbletea
+  module: github.com/charmbracelet/bubbletea
+  extra: {x-okfgen-ownership: external}
+  body: |
+    Not owned by this bundle. Upstream: [charmbracelet/bubbletea](https://github.com/charmbracelet/bubbletea)
+    ([API reference](https://pkg.go.dev/github.com/charmbracelet/bubbletea@{version})).
+    tui-builder pins {version}. A Bubble Tea program is a model with `Init`,
+    `Update(msg)` and `View`; work that takes time runs in a `tea.Cmd` whose result
+    arrives later as a message.
+
+    **How tui-builder uses it.** Through [tuilib](/external/tuilib.md), whose app shell is
+    the `tea.Model` handed to `tea.NewProgram`; the TUI-layer packages also handle
+    `tea.Msg` values directly. The data layer must not depend on it, so `wrangl` builds
+    without Bubble Tea ([rule 3a](/rules/rule-3a-the-data-layer-tui-layer-boundary-is.md)).
+
+- id: external/bubbles
+  type: External Project
+  title: Bubbles
+  description: Charm's library of ready-made Bubble Tea components (text input, viewport, spinner, key bindings, table, …).
+  tags: [external, go, tui, charmbracelet]
+  resource: https://github.com/charmbracelet/bubbles
+  module: github.com/charmbracelet/bubbles
+  extra: {x-okfgen-ownership: external}
+  body: |
+    Not owned by this bundle. Upstream: [charmbracelet/bubbles](https://github.com/charmbracelet/bubbles).
+    tui-builder pins {version}. It uses `bubbles/key` for key bindings, plus a few
+    pieces (`textinput`, `spinner`, `cursor`) inside the TUI layer. tuilib wraps most
+    Bubbles components and tells apps not to use some of them directly
+    ([don't use bubbles/table](tuilib-kb:anti-patterns/don-t-use-bubbles-table-directly.md),
+    [don't instantiate textinput.New](tuilib-kb:anti-patterns/don-t-instantiate-textinput-new-directly.md)).
+
+- id: external/lipgloss
+  type: External Project
+  title: Lip Gloss
+  description: Charm's style, colour and layout-string library for terminal rendering.
+  tags: [external, go, tui, charmbracelet]
+  resource: https://github.com/charmbracelet/lipgloss
+  module: github.com/charmbracelet/lipgloss
+  extra: {x-okfgen-ownership: external}
+  body: |
+    Not owned by this bundle. Upstream: [charmbracelet/lipgloss](https://github.com/charmbracelet/lipgloss).
+    tui-builder pins {version}. tuilib components take `lipgloss.Style` values, which
+    should come from [theme builders](tuilib-kb:rules/rule-3-always-start-from-a-theme-builder.md)
+    rather than literals; tui-builder follows that by starting every component from
+    the theme ([rule 2](/rules/rule-2-tui-builder-code-is-a-thin-wrapper.md)).
+
+- id: external/charmbracelet-x-ansi
+  type: External Project
+  title: charmbracelet/x/ansi
+  description: Charm's ANSI-aware string utilities (cutting, stripping and measuring text with escape sequences).
+  tags: [external, go, ansi, charmbracelet]
+  resource: https://github.com/charmbracelet/x/tree/main/ansi
+  module: github.com/charmbracelet/x/ansi
+  extra: {x-okfgen-ownership: external}
+  body: |
+    Not owned by this bundle. Upstream: [charmbracelet/x](https://github.com/charmbracelet/x).
+    tui-builder pins `github.com/charmbracelet/x/ansi {version}`, and strips colour from
+    captured selections with `xansi.Strip` so escapes from `color_rules` never leak into
+    URLs ([rule 5](/rules/rule-5-always-strip-ansi-when-capturing-selection.md)).
+
+- id: external/termenv
+  type: External Project
+  title: termenv
+  description: Terminal capability and colour-profile detection for Go.
+  tags: [external, go, terminal]
+  resource: https://github.com/muesli/termenv
+  module: github.com/muesli/termenv
+  extra: {x-okfgen-ownership: external}
+  body: |
+    Not owned by this bundle. Upstream: [muesli/termenv](https://github.com/muesli/termenv).
+    tui-builder pins {version}. [cmd/tui-builder](/packages/cmd-tui-builder.md) uses its
+    `Profile` type to force a colour depth from `TUI_BUILDER_COLORS` or `app.colors`,
+    and otherwise leaves detection to Lip Gloss.
+
+- id: external/expr-lang
+  type: External Project
+  title: expr-lang/expr
+  description: An expression language and evaluator for Go.
+  tags: [external, go, expression]
+  resource: https://expr-lang.org/
+  module: github.com/expr-lang/expr
+  extra: {x-okfgen-ownership: external}
+  body: |
+    Not owned by this bundle. Upstream: [expr-lang/expr](https://github.com/expr-lang/expr),
+    language definition at [expr-lang.org](https://expr-lang.org/docs/language-definition).
+    tui-builder pins {version} and wraps it in [internal/expr](/packages/internal-expr.md),
+    so only that package imports the library. Configs use it through
+    [expressions](/templating/expressions.md).
+
+- id: external/yaml-v3
+  type: External Project
+  title: yaml.v3
+  description: The go-yaml YAML encoder and decoder for Go.
+  tags: [external, go, yaml]
+  resource: https://pkg.go.dev/gopkg.in/yaml.v3
+  module: gopkg.in/yaml.v3
+  extra: {x-okfgen-ownership: external}
+  body: |
+    Not owned by this bundle. tui-builder pins `gopkg.in/yaml.v3 {version}` and unmarshals
+    configs straight into `cfg.Source` and the other config structs
+    ([trace](/playbooks/trace-yaml-field-to-pixels.md)).
+
+- id: external/cobra
+  type: External Project
+  title: cobra and pflag
+  description: spf13's Go CLI framework (cobra) and POSIX-style flag parser (pflag).
+  tags: [external, go, cli]
+  resource: https://github.com/spf13/cobra
+  module: github.com/spf13/cobra
+  extra: {x-okfgen-ownership: external}
+  body: |
+    Not owned by this bundle. Upstreams: [spf13/cobra](https://github.com/spf13/cobra),
+    [spf13/pflag](https://github.com/spf13/pflag). tui-builder pins cobra {version}.
+    [cmd/tui-builder](/packages/cmd-tui-builder.md) and [cmd/wrangl](/packages/cmd-wrangl.md)
+    are cobra commands; pflag, via cobra, is why `wrangl` accepts flags in any position.
+
+- id: external/coder-websocket
+  type: External Project
+  title: coder/websocket
+  description: A minimal WebSocket library for Go.
+  tags: [external, go, websocket]
+  resource: https://github.com/coder/websocket
+  module: github.com/coder/websocket
+  extra: {x-okfgen-ownership: external}
+  body: |
+    Not owned by this bundle. tui-builder pins {version} for the
+    [websocket source](/source-kinds/websocket.md).
+
+- id: external/kin-openapi
+  type: External Project
+  title: kin-openapi
+  description: OpenAPI 3 parsing and validation for Go.
+  tags: [external, go, openapi]
+  resource: https://github.com/getkin/kin-openapi
+  module: github.com/getkin/kin-openapi
+  extra: {x-okfgen-ownership: external}
+  body: |
+    Not owned by this bundle. tui-builder pins {version} for `tui-builder gen`, which turns an
+    OpenAPI 3.0 or 3.1 document into a config ([internal/gen](/packages/internal-gen.md),
+    [CLI § gen](/docs/cli/tui-builder.md)).
+
+- id: external/tla-plus
+  type: External Project
+  title: TLA+ and TLC
+  description: Leslie Lamport's specification language for concurrent systems, and its model checker.
+  tags: [external, formal-methods]
+  resource: https://lamport.azurewebsites.net/tla/tla.html
+  extra: {x-okfgen-ownership: external}
+  body: |
+    Not owned by this bundle. tui-builder model-checks cursor-driven fetch ordering with it
+    ([formal model](/testing/formal-model.md)).

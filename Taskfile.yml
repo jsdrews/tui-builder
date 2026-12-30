@@ -1,5 +1,11 @@
 version: '3'
 
+vars:
+  # The official OKF v0.3 validator, pinned to the same commit tuilib uses.
+  OKF_REPO: https://github.com/open-knowledge-format/open-knowledge-format
+  OKF_REF: dfef2d1572aba0f9a1b7d305f6cf02836b62cce1
+  OKF_CACHE: .cache/okf/{{.OKF_REF}}
+
 tasks:
   default:
     desc: List available tasks
@@ -88,6 +94,38 @@ tasks:
       - docs-requirements.txt
     generates:
       - .venv-docs/bin/zensical
+
+  kb:generate:
+    desc: "Regenerate the knowledge bundle in kb/ from the repo (-- --ref vX.Y.Z to re-pin source links before tagging)"
+    cmds:
+      - uv run -q scripts/kb/generate.py {{.CLI_ARGS}}
+
+  kb:check:
+    desc: Check kb/ links, footnotes, frontmatter and that every package it names exists
+    cmds:
+      - uv run -q scripts/kb/check.py {{.CLI_ARGS}}
+
+  kb:validate:
+    desc: Run the official OKF v0.3 validator on kb/ (strict)
+    deps: [okf:validator]
+    cmds:
+      - uv run -q --with pyyaml python {{.OKF_CACHE}}/validate.py kb --strict
+
+  kb:ci:
+    desc: "What CI runs: kb/ is fresh, pinned to the newest tag, correct and conformant"
+    cmds:
+      - uv run -q scripts/kb/generate.py --check
+      - task: kb:check
+        vars: {CLI_ARGS: --version}
+      - task: kb:validate
+
+  okf:validator:
+    internal: true
+    cmds:
+      - mkdir -p {{.OKF_CACHE}}
+      - curl -fsSL {{.OKF_REPO}}/raw/{{.OKF_REF}}/skills/okf-generate/scripts/validate.py -o {{.OKF_CACHE}}/validate.py
+    status:
+      - test -f {{.OKF_CACHE}}/validate.py
 
   wrangl:sources:
     desc: List the sources / pipelines defined in every examples/*.yaml
